@@ -1,0 +1,201 @@
+import XCTest
+@testable import kicklab
+
+final class LearnProgressTests: XCTestCase {
+    private var suite: String!
+    private var defaults: UserDefaults!
+
+    override func setUp() {
+        suite = "learn-progress-\(UUID().uuidString)"
+        defaults = UserDefaults(suiteName: suite)
+    }
+
+    override func tearDown() {
+        defaults.removePersistentDomain(forName: suite)
+    }
+
+    @MainActor
+    private func progress(clips: Set<CoachMove> = []) -> LearnProgress {
+        LearnProgress(defaults: defaults, hasClip: { clips.contains($0) })
+    }
+
+    @MainActor
+    func testCurriculumCoversEveryLevelWithItsPlannedLessons() {
+        let counts = Dictionary(grouping: LearnLesson.all, by: \.level).mapValues(\.count)
+        XCTAssertEqual(counts[.starter], 6)
+        XCTAssertEqual(counts[.builder], 6)
+        XCTAssertEqual(counts[.player], 7)
+        XCTAssertEqual(counts[.skilled], 7)
+        XCTAssertEqual(counts[.freestyle], 5)
+        XCTAssertEqual(counts[.fix], 5)
+        XCTAssertEqual(CoachMove.allCases.count, 43)
+        for lesson in LearnLesson.all where lesson.level != .fix {
+            XCTAssertEqual(lesson.steps.count, 3, lesson.id)
+            XCTAssertEqual(lesson.practiceCues.count, 3, lesson.id)
+            XCTAssertFalse(lesson.target.isEmpty, lesson.id)
+        }
+    }
+
+    @MainActor
+    func testWithoutClipsTheBuiltInCoachShowsTodaysTwelveMoves() {
+        let progress = progress()
+        XCTAssertEqual(progress.lessons(in: .starter).map(\.id), ["bounce-catch", "touch-catch", "find-laces", "other-foot-catch"])
+        XCTAssertEqual(progress.lessons(in: .builder).map(\.id), ["two-touch", "alternate-catch", "steady-five"])
+        XCTAssertEqual(progress.lessons(in: .player).count, 5)
+        XCTAssertEqual(progress.lessons(in: .skilled).map(\.id), ["move-with-ball"])
+        XCTAssertTrue(progress.lessons(in: .freestyle).isEmpty)
+        XCTAssertEqual(progress.comingCount(in: .freestyle), 5)
+        let shown = LearnLevel.ladder.flatMap { progress.lessons(in: $0) }
+        XCTAssertEqual(Set(shown.compactMap(\.motion)), Set(CoachMotion.allCases))
+    }
+
+    @MainActor
+    func testAFilmedClipAddsItsLessonInPlace() {
+        let progress = progress(clips: [.bounceTouchCatch, .aroundTheWorld])
+        XCTAssertEqual(progress.lessons(in: .starter).map(\.id),
+                       ["bounce-catch", "bounce-touch-catch", "touch-catch", "find-laces", "other-foot-catch"])
+        XCTAssertEqual(progress.lessons(in: .freestyle).map(\.id), ["around-world"])
+    }
+
+    @MainActor
+    func testAStarOpensTheNextLessonAndEveryLevelStaysOpen() {
+        let progress = progress()
+        let bounce = LearnLesson.lesson("bounce-catch"), touch = LearnLesson.lesson("touch-catch")
+        XCTAssertTrue(progress.isUnlocked(bounce))
+        XCTAssertFalse(progress.isUnlocked(touch))
+        for level in LearnLevel.ladder { if let first = progress.lessons(in: level).first { XCTAssertTrue(progress.isUnlocked(first)) } }
+        XCTAssertEqual(progress.nextLesson(in: .starter), bounce)
+
+        XCTAssertNil(progress.record(bounce, stars: 0))
+        XCTAssertFalse(progress.isUnlocked(touch))
+        XCTAssertEqual(progress.record(bounce, stars: 2), touch)
+        XCTAssertTrue(progress.isUnlocked(touch))
+        XCTAssertEqual(progress.nextLesson(in: .starter), touch)
+        XCTAssertNil(progress.record(bounce, stars: 1), "A lower score keeps the best one.")
+        XCTAssertEqual(progress.stars(for: bounce), 2)
+        XCTAssertEqual(progress.doneCount(in: .starter), 1)
+
+        let reloaded = self.progress()
+        XCTAssertEqual(reloaded.stars(for: bounce), 2)
+    }
+
+    @MainActor
+    func testTheLastLessonOfALevelLeadsIntoTheNextLevel() {
+        let progress = progress()
+        XCTAssertEqual(progress.lesson(after: .lesson("other-foot-catch")), .lesson("two-touch"))
+        XCTAssertEqual(progress.lesson(after: .lesson("move-with-ball")), nil)
+        for lesson in progress.lessons(in: .starter) { progress.record(lesson, stars: 1) }
+        progress.place(.starter)
+        XCTAssertTrue(progress.isComplete(.starter))
+        XCTAssertEqual(progress.homeLevel, .builder)
+    }
+
+    @MainActor
+    func testEarlierPractiseCheckInsKeepOneStar() {
+        defaults.set("touch-catch,two-touch", forKey: "juggledude.learn.practised.v1")
+        let progress = progress()
+        XCTAssertEqual(progress.stars(for: .lesson("touch-catch")), 1)
+        XCTAssertEqual(progress.stars(for: .lesson("two-touch")), 1)
+        XCTAssertEqual(progress.stars(for: .lesson("bounce-catch")), 0)
+    }
+
+    @MainActor
+    func testPlacementIsRemembered() {
+        XCTAssertNil(progress().placedLevel)
+        progress().place(.player)
+        XCTAssertEqual(progress().placedLevel, .player)
+        XCTAssertEqual(progress().homeLevel, .player)
+    }
+
+    @MainActor
+    func testThirtySecondTestPlacesByTheLongestRun() {
+        XCTAssertEqual(LearnLevel.placement(bestRun: 0), .starter)
+        XCTAssertEqual(LearnLevel.placement(bestRun: 1), .builder)
+        XCTAssertEqual(LearnLevel.placement(bestRun: 4), .builder)
+        XCTAssertEqual(LearnLevel.placement(bestRun: 5), .player)
+        XCTAssertEqual(LearnLevel.placement(bestRun: 19), .player)
+        XCTAssertEqual(LearnLevel.placement(bestRun: 20), .skilled)
+        XCTAssertEqual(LearnLevel.placement(bestRun: 50), .freestyle)
+    }
+
+    @MainActor
+    func testStarsAreTheTriesThatReachedTheGoal() {
+        let camera = LearnTryResult(tries: [2, 1, 3], goal: 2)
+        XCTAssertEqual(camera.stars, 2)
+        XCTAssertEqual(camera.touches, 6)
+        XCTAssertEqual(camera.bestInARow, 3)
+        XCTAssertEqual(LearnTryResult(tries: [9, 9, 9, 9], goal: 1).stars, 3)
+        XCTAssertEqual(LearnTryResult(tries: [], goal: 1).stars, 0)
+        let counted = LearnTryResult.selfCheck(caught: 2)
+        XCTAssertEqual(counted.stars, 2)
+        XCTAssertTrue(counted.selfReported)
+        XCTAssertEqual(LearnTryResult.selfCheck(caught: 7).stars, 3)
+    }
+
+    @MainActor
+    func testBuiltInBeatsFollowTheChoreography() {
+        let sheet = CoachBeatSheet.procedural(.twoTouchCatch)
+        XCTAssertEqual(sheet.chips, ["DROP", "ONE", "TWO", "CATCH"])
+        for (beat, expected) in zip(sheet.beats, [0.75, 1.165, 1.805, 2.465]) {
+            XCTAssertEqual(beat.time, expected, accuracy: 0.01)
+        }
+        XCTAssertEqual(CoachBeatSheet.procedural(.bounceCatch).chips, ["DROP", "BOUNCE", "CATCH"])
+        XCTAssertEqual(CoachBeatSheet.procedural(.thigh).chips, ["FOOT", "THIGH"])
+        for motion in CoachMotion.allCases {
+            let sheet = CoachBeatSheet.procedural(motion)
+            XCTAssertEqual(sheet.duration, motion.duration, accuracy: 0.001)
+            XCTAssertEqual(sheet.beats.count, CoachChoreography(motion).contacts.count + (motion.endsWithCatch ? 2 : 0), motion.rawValue)
+        }
+    }
+
+    @MainActor
+    func testHandAnimatedClipsKeepTheChoreographyTiming() {
+        // The real touch-and-catch capture and the four-touch Low touches clip have their own timing.
+        for motion in CoachMotion.allCases where ![.touchCatch, .lowTouches].contains(motion) {
+            let clip = try? XCTUnwrap(CoachBeatSheet.clip(CoachMove(rawValue: motion.rawValue)!))
+            let built = CoachBeatSheet.procedural(motion)
+            XCTAssertEqual(clip?.chips, built.chips, motion.rawValue)
+            XCTAssertEqual(clip?.duration ?? 0, built.duration, accuracy: 0.04, motion.rawValue)
+            for (a, b) in zip(clip?.beats ?? [], built.beats) { XCTAssertEqual(a.time, b.time, accuracy: 0.02, motion.rawValue) }
+        }
+    }
+
+    @MainActor
+    func testTheBubbleSpeaksForTheLatestBeat() {
+        let sheet = CoachBeatSheet.clip(.twoTouchCatch)!
+        XCTAssertEqual(sheet.say(at: 0.2), "Hold it at waist height.")
+        XCTAssertEqual(sheet.say(at: 1.3), "Laces. Lock your ankle.")
+        XCTAssertEqual(sheet.say(at: 3.0), "Soft hands. Reset.")
+        XCTAssertEqual(sheet.activeBeat(at: 1.17), 1)
+        XCTAssertNil(sheet.activeBeat(at: 3.4))
+        XCTAssertTrue(sheet.beats.filter { sheet.chips[$0.chip] == "ONE" || sheet.chips[$0.chip] == "TWO" }.allSatisfy { $0.ring != nil })
+    }
+
+    @MainActor
+    func testTheClockWrapsTheLoopAndHoldsWhenPaused() {
+        let clock = CoachClock()
+        clock.anchor(media: 3.5, rate: 1, duration: 4)
+        XCTAssertEqual(clock.time(at: Date().addingTimeInterval(1)), 0.5, accuracy: 0.02)
+        clock.anchor(media: 1.25, rate: 0, duration: 4)
+        XCTAssertEqual(clock.time(at: Date().addingTimeInterval(10)), 1.25, accuracy: 0.001)
+        clock.anchor(media: 1, rate: 0.5, duration: nil)
+        XCTAssertEqual(clock.time(at: Date().addingTimeInterval(2)), 2, accuracy: 0.02)
+    }
+
+    @MainActor
+    func testAMoveBorrowsItsFallbackClipUntilItHasItsOwn() throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent("learn-clips-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        func touch(_ name: String) { FileManager.default.createFile(atPath: directory.appendingPathComponent(name).path, contents: Data([0])) }
+
+        XCTAssertNil(CoachDemoMedia.resolve(for: .lacesSlow, in: directory))
+        touch("TouchCatchFront.mp4")
+        XCTAssertNil(CoachDemoMedia.resolve(for: .touchCatch, in: directory), "Both angles are needed.")
+        touch("TouchCatchSide.mp4")
+        XCTAssertEqual(CoachDemoMedia.resolve(for: .lacesSlow, in: directory)?.move, .touchCatch)
+        touch("LacesSlowFront.mp4"); touch("LacesSlowSide.mp4")
+        XCTAssertEqual(CoachDemoMedia.resolve(for: .lacesSlow, in: directory)?.move, .lacesSlow)
+        XCTAssertEqual(CoachDemoMedia.resolve(for: .lacesSlow, in: directory)?.front.lastPathComponent, "LacesSlowFront.mp4")
+    }
+}

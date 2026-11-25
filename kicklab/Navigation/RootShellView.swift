@@ -19,7 +19,7 @@ struct RootShellView: View {
     @State private var sheet: HomeSheet?
     @State private var showImport = false
     @State private var importedVideo: PhotosPickerItem?
-    @State private var selectedTab: AppTab = .home
+    @State private var selectedTab: AppTab = Self.launchTab
     @State private var showsHistory = false
     @State private var showsUpdateAlert = false
     @ObservedObject private var updateNotice = AppUpdateNotice.shared
@@ -32,6 +32,16 @@ struct RootShellView: View {
         let name = account.user == nil ? guestName : (player.profile?.displayName ?? account.user?.name ?? "")
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    /// Debug review captures can open on a tab: `--open-tab learn`.
+    private static var launchTab: AppTab {
+        #if DEBUG
+        let arguments = ProcessInfo.processInfo.arguments
+        if let index = arguments.firstIndex(of: "--open-tab"), index + 1 < arguments.count,
+           let tab = AppTab(rawValue: arguments[index + 1]) { return tab }
+        #endif
+        return .home
     }
 
     private var shellIsReady: Bool {

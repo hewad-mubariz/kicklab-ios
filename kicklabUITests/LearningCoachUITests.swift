@@ -3,13 +3,15 @@ import XCTest
 final class LearningCoachUITests: XCTestCase {
     override func setUpWithError() throws { continueAfterFailure = false }
 
+    /// `level` nil leaves the player unplaced, so the first-visit question opens.
     @MainActor
-    private func launch(_ appearance: String = "light", largeText: Bool = false) -> XCUIApplication {
+    private func launch(_ appearance: String = "light", level: String? = "starter") -> XCUIApplication {
         let app = XCUIApplication()
         app.launchArguments = ["-kicklab.welcome.completed", "YES", "--history-review", "empty",
             "-kicklab.appearance", appearance, "-AppleLanguages", "(en)", "-AppleLocale", "en_US",
-            "-juggledude.notifications.session-completed", "NO", "-debug.overlaysVisible", "NO"]
-        if largeText { app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"] }
+            "-juggledude.notifications.session-completed", "NO", "-debug.overlaysVisible", "NO",
+            "-juggledude.learn.voice.v1", "NO", "-juggledude.learn.practised.v1", "",
+            "-juggledude.learn.stars.v1", "{}", "-juggledude.learn.level.v1", level ?? ""]
         app.launch()
         XCTAssertTrue(app.buttons["module-juggling"].waitForExistence(timeout: 20))
         app.mainTab("learn").tap()
@@ -18,52 +20,107 @@ final class LearningCoachUITests: XCTestCase {
     }
 
     @MainActor
-    func testLessonPracticeAndEasierRoute() {
-        let app = launch()
-        attach(app, "Learn - light")
-        app.buttons["learn-start"].tap()
-        XCTAssertTrue(app.buttons["learn-practice"].waitForExistence(timeout: 8))
-        if app.buttons["learn-voice"].label == "Mute coach" { app.buttons["learn-voice"].tap() }
-        attach(app, "Coach - one touch")
-        app.buttons["learn-speed"].tap()
-        XCTAssertTrue(app.buttons["learn-speed"].label.contains("0.5"))
-        app.buttons["learn-angle"].tap()
-        XCTAssertTrue(app.buttons["learn-angle"].label.contains("Side"))
-        attach(app, "Coach - side view")
-        app.buttons["learn-angle"].tap()
-        app.buttons["learn-practice"].tap()
-        XCTAssertTrue(app.buttons["learn-practice"].label.contains("Done"))
-        XCTAssertTrue(app.staticTexts["learn-caption"].label.contains("Let's try together"))
-        let firstRound = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Try 1 of 3"), object: app.staticTexts["learn-round"])
-        XCTAssertEqual(XCTWaiter.wait(for: [firstRound], timeout: 12), .completed)
-        XCTAssertTrue(app.staticTexts["learn-caption"].label.contains("gentle touch"))
-        app.buttons["learn-practice"].tap()
-        XCTAssertTrue(app.buttons["learn-easier"].waitForExistence(timeout: 5))
-        attach(app, "Coach - check in")
-        app.buttons["learn-easier"].tap()
-        let easierTitle = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", "Bounce. Catch. Repeat."), object: app.staticTexts["learn-lesson-title"])
-        XCTAssertEqual(XCTWaiter.wait(for: [easierTitle], timeout: 5), .completed)
-        app.buttons["learn-close"].tap()
-        XCTAssertTrue(app.buttons["learn-start"].waitForExistence(timeout: 5))
+    private func waitForLabel(_ element: XCUIElement, _ label: String, timeout: TimeInterval = 6) {
+        let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "label == %@", label), object: element)
+        XCTAssertEqual(XCTWaiter.wait(for: [expectation], timeout: timeout), .completed, "\(element) never read \(label)")
     }
 
+    /// Watch, practise with the coach, count the tries, get stars, and the next lesson opens.
     @MainActor
-    func testDarkAndAdvancedLessons() {
-        let app = launch("dark")
-        attach(app, "Learn - dark")
-        app.swipeUp()
-        let advanced = app.buttons["learn-level-advanced"]
-        if !advanced.isHittable { app.buttons["learn-level-control"].swipeLeft() }
-        advanced.tap()
-        XCTAssertTrue(app.buttons["learn-lesson-change-height"].waitForExistence(timeout: 5))
-        attach(app, "Learn - advanced")
-        app.buttons["learn-lesson-change-height"].tap()
+    func testStarterLessonEarnsStarsAndUnlocksTheNext() {
+        let app = launch()
+        attach(app, "Learn - coach stage")
+        XCTAssertEqual(app.staticTexts["learn-stage-title"].label, "Bounce. Catch. Repeat.")
+        XCTAssertEqual(app.buttons["learn-lesson-touch-catch"].label, "One touch. One catch.. Locked")
+        app.buttons["learn-start"].tap()
+
+        XCTAssertTrue(app.buttons["learn-practice"].waitForExistence(timeout: 8))
+        XCTAssertTrue(app.otherElements["learn-beats"].exists || app.staticTexts["learn-beats"].exists || app.descendants(matching: .any)["learn-beats"].exists)
+        attach(app, "Lesson - watch")
+        app.buttons["learn-speed"].tap()
+        XCTAssertEqual(app.buttons["learn-speed"].label, "Half speed")
+        app.buttons["learn-angle"].tap()
+        XCTAssertEqual(app.buttons["learn-angle"].label, "Side view")
+        app.buttons["learn-steps"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["learn-steps-sheet"].waitForExistence(timeout: 5))
+        attach(app, "Lesson - steps")
+        app.swipeDown(velocity: .fast)
+
         XCTAssertTrue(app.buttons["learn-practice"].waitForExistence(timeout: 5))
-        attach(app, "Coach - height control dark")
-        app.buttons["learn-hear-coach"].tap()
-        XCTAssertEqual(app.buttons["learn-voice"].label, "Mute coach")
-        app.buttons["learn-voice"].tap()
-        XCTAssertEqual(app.buttons["learn-voice"].label, "Enable coach voice")
+        app.buttons["learn-practice"].tap()
+        XCTAssertTrue(app.staticTexts["learn-round"].waitForExistence(timeout: 5))
+        waitForLabel(app.staticTexts["learn-round"], "TRY 1 OF 3", timeout: 12)
+        attach(app, "Lesson - practise with me")
+        app.buttons["learn-practice-done"].tap()
+        XCTAssertTrue(app.buttons["learn-caught-2"].waitForExistence(timeout: 5))
+        app.buttons["learn-caught-2"].tap()
+
+        XCTAssertTrue(app.descendants(matching: .any)["learn-stars"].waitForExistence(timeout: 5))
+        XCTAssertEqual(app.descendants(matching: .any)["learn-stars"].label, "2 of 3 stars")
+        XCTAssertTrue(app.buttons["learn-next"].waitForExistence(timeout: 5))
+        attach(app, "Lesson - stars and unlock")
+        app.buttons["learn-next"].tap()
+        waitForLabel(app.staticTexts["learn-lesson-title"], "One touch. One catch.")
+        app.buttons["learn-close"].tap()
+        XCTAssertTrue(app.buttons["learn-start"].waitForExistence(timeout: 5))
+        waitForLabel(app.staticTexts["learn-stage-title"], "One touch. One catch.")
+        XCTAssertEqual(app.buttons["learn-lesson-bounce-catch"].label, "Bounce. Catch. Repeat.. 2 of 3 stars")
+    }
+
+    /// A camera lesson without a camera (the Simulator) offers to practise without it.
+    @MainActor
+    func testTryWithMeFallsBackWithoutACamera() {
+        let app = launch("dark", level: "builder")
+        XCTAssertEqual(app.staticTexts["learn-stage-title"].label, "Make it two.")
+        app.buttons["learn-start"].tap()
+        XCTAssertTrue(app.buttons["learn-practice"].waitForExistence(timeout: 8))
+        app.buttons["learn-practice"].tap()
+        XCTAssertTrue(app.descendants(matching: .any)["learn-try-screen"].waitForExistence(timeout: 8))
+        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
+        let fallback = app.buttons["learn-try-no-camera"]
+        let deadline = Date().addingTimeInterval(20)
+        while !fallback.exists, Date() < deadline {
+            for title in ["Allow", "OK", "Don’t Allow", "Don't Allow"] where springboard.alerts.buttons[title].exists {
+                springboard.alerts.buttons[title].tap()
+            }
+            _ = fallback.waitForExistence(timeout: 1)
+        }
+        attach(app, "Try with me - no camera")
+        fallback.tap()
+        XCTAssertTrue(app.buttons["learn-practice-done"].waitForExistence(timeout: 8))
+        app.buttons["learn-practice-done"].tap()
+        app.buttons["learn-caught-3"].tap()
+        XCTAssertEqual(app.descendants(matching: .any)["learn-stars"].label, "3 of 3 stars")
+        app.buttons["learn-close"].tap()
+    }
+
+    /// First visit asks for a level; the answer picks the first lesson.
+    @MainActor
+    func testFirstVisitQuestionPlacesThePlayer() {
+        let app = launch(level: nil)
+        XCTAssertTrue(app.buttons["learn-place-player"].waitForExistence(timeout: 8))
+        attach(app, "Learn - first visit")
+        app.buttons["learn-place-player"].tap()
+        waitForLabel(app.staticTexts["learn-stage-title"], "Keep it close.")
+        XCTAssertEqual(app.buttons["learn-level-menu"].label, "Level Player")
+        app.swipeUp()
+        attach(app, "Learn - player shelf")
+        XCTAssertTrue(app.buttons["learn-level-skilled"].waitForExistence(timeout: 5))
+        app.buttons["learn-level-skilled"].tap()
+        waitForLabel(app.staticTexts["learn-stage-title"], "Take it with you.")
+    }
+
+    /// Stuck chips open the mistake next to the fix, then the smaller step.
+    @MainActor
+    func testFixItShowsTheFixAndOpensTheSmallerStep() {
+        let app = launch("dark")
+        app.swipeUp()
+        XCTAssertTrue(app.buttons["learn-stuck-fix-too-high"].waitForExistence(timeout: 5))
+        app.buttons["learn-stuck-fix-too-high"].tap()
+        XCTAssertTrue(app.buttons["learn-fix-open"].waitForExistence(timeout: 5))
+        attach(app, "Fix it - too high")
+        app.buttons["learn-fix-open"].tap()
+        waitForLabel(app.staticTexts["learn-lesson-title"], "Low touches.", timeout: 8)
         app.buttons["learn-close"].tap()
     }
 
@@ -78,8 +135,7 @@ final class LearningCoachUITests: XCTestCase {
     func testCoachMotionPreviewForReview() {
         let app = launch()
         app.buttons["learn-start"].tap()
-        XCTAssertTrue(app.buttons["learn-hear-coach"].waitForExistence(timeout: 8))
-        app.buttons["learn-hear-coach"].tap()
+        XCTAssertTrue(app.buttons["learn-practice"].waitForExistence(timeout: 8))
         print("LEARN_PREVIEW_READY")
         sleep(16)
         attach(app, "Coach - animated preview")

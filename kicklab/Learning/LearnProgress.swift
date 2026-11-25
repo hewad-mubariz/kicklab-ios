@@ -1,0 +1,120 @@
+import Combine
+import Foundation
+
+/// What a finished try earned. Stars are the tries that reached the lesson's goal, up to three.
+struct LearnTryResult: Equatable {
+    var tries: [Int]
+    var goal: Int
+    /// The player counted the tries themselves; the camera didn't.
+    var selfReported = false
+
+    var stars: Int { min(3, tries.filter { $0 >= max(1, goal) }.count) }
+    var touches: Int { tries.reduce(0, +) }
+    var bestInARow: Int { tries.max() ?? 0 }
+
+    static func selfCheck(caught: Int) -> Self {
+        Self(tries: Array(repeating: 1, count: min(3, max(0, caught))) + Array(repeating: 0, count: 3 - min(3, max(0, caught))),
+             goal: 1, selfReported: true)
+    }
+}
+
+/// Stars, unlocks and the level chosen on the first visit. Kept on this device.
+@MainActor
+final class LearnProgress: ObservableObject {
+    static let shared = LearnProgress()
+    static let starsKey = "juggledude.learn.stars.v1"
+    static let levelKey = "juggledude.learn.level.v1"
+    private static let legacyPractisedKey = "juggledude.learn.practised.v1"
+
+    @Published private(set) var stars: [String: Int]
+    @Published private(set) var placedLevel: LearnLevel?
+    /// Moves this device can show: the built-in coach's, plus any with an installed clip.
+    @Published private(set) var available: Set<CoachMove>
+    private let defaults: UserDefaults
+    private let hasClip: (CoachMove) -> Bool
+
+    init(defaults: UserDefaults = .standard, hasClip: ((CoachMove) -> Bool)? = nil) {
+        let hasClip = hasClip ?? { CoachDemoMedia.localPreview(for: $0) != nil }
+        self.defaults = defaults
+        self.hasClip = hasClip
+        var saved = (defaults.dictionary(forKey: Self.starsKey) as? [String: Int]) ?? [:]
+        // Lessons checked in as "practised" before stars existed keep one star.
+        if let practised = defaults.string(forKey: Self.legacyPractisedKey) {
+            for id in practised.split(separator: ",").map(String.init) where saved[id] == nil { saved[id] = 1 }
+        }
+        stars = saved
+        placedLevel = defaults.string(forKey: Self.levelKey).flatMap(LearnLevel.init(rawValue:))
+        available = Self.scan(hasClip)
+    }
+
+    private static func scan(_ hasClip: (CoachMove) -> Bool) -> Set<CoachMove> {
+        Set(CoachMove.allCases.filter { $0.motion != nil || hasClip($0) })
+    }
+
+    /// Clips can be added while the app runs; check again when Learn appears.
+    func refreshLibrary() {
+        let fresh = Self.scan(hasClip)
+        if fresh != available { available = fresh }
+    }
+
+    func isReady(_ lesson: LearnLesson) -> Bool { lesson.level == .fix || available.contains(lesson.move) }
+    func lessons(in level: LearnLevel) -> [LearnLesson] { LearnLesson.lessons(in: level).filter(isReady) }
+    /// Lessons planned for a level whose move isn't on this device yet.
+    func comingCount(in level: LearnLevel) -> Int { LearnLesson.lessons(in: level).count - lessons(in: level).count }
+    func stars(for lesson: LearnLesson) -> Int { stars[lesson.id] ?? 0 }
+    func doneCount(in level: LearnLevel) -> Int { lessons(in: level).filter { stars(for: $0) > 0 }.count }
+    func isComplete(_ level: LearnLevel) -> Bool {
+        let list = lessons(in: level)
+        return !list.isEmpty && list.allSatisfy { stars(for: $0) > 0 }
+    }
+
+    /// The first lesson of every level is open. Each later one opens once the lesson before it has a star.
+    func isUnlocked(_ lesson: LearnLesson) -> Bool {
+        if lesson.level == .fix { return true }
+        let list = lessons(in: lesson.level)
+        guard let index = list.firstIndex(of: lesson) else { return false }
+        return index == 0 || stars(for: lesson) > 0 || stars(for: list[index - 1]) > 0
+    }
+
+    /// The level Learn opens on: where the player was placed, moved on past finished levels.
+    var homeLevel: LearnLevel {
+        var level = placedLevel ?? .starter
+        while isComplete(level), let next = level.next, !lessons(in: next).isEmpty { level = next }
+        return level
+    }
+
+    /// The lesson to play next in a level: the first open one without a star, else the last one.
+    func nextLesson(in level: LearnLevel) -> LearnLesson? {
+        let list = lessons(in: level)
+        return list.first { isUnlocked($0) && stars(for: $0) == 0 } ?? list.last
+    }
+
+    /// The lesson after this one, moving into the next level with lessons after the last.
+    func lesson(after lesson: LearnLesson) -> LearnLesson? {
+        let list = lessons(in: lesson.level)
+        if let index = list.firstIndex(of: lesson), index + 1 < list.count { return list[index + 1] }
+        var level = lesson.level.next
+        while let current = level {
+            if let first = lessons(in: current).first { return first }
+            level = current.next
+        }
+        return nil
+    }
+
+    /// Keeps the best stars for a lesson. Returns the lesson this result newly opened, if any.
+    @discardableResult
+    func record(_ lesson: LearnLesson, stars earned: Int) -> LearnLesson? {
+        let following = self.lesson(after: lesson)
+        let wasOpen = following.map(isUnlocked) ?? true
+        guard earned > stars(for: lesson) else { return nil }
+        stars[lesson.id] = min(3, earned)
+        defaults.set(stars, forKey: Self.starsKey)
+        guard let following, !wasOpen, isUnlocked(following) else { return nil }
+        return following
+    }
+
+    func place(_ level: LearnLevel) {
+        placedLevel = level
+        defaults.set(level.rawValue, forKey: Self.levelKey)
+    }
+}

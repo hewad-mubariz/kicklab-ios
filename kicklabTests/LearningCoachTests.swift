@@ -14,9 +14,9 @@ final class LearningCoachTests: XCTestCase {
             XCTAssertTrue(node.animationKeys.isEmpty, "Embedded clips must not fight the lesson motion.")
         }
         XCTAssertGreaterThan(skinnedMeshes, 0, "Use the textured human model.")
-        for lesson in LearnLesson.all {
+        for motion in CoachMotion.allCases {
             for frame in 0..<100 {
-                let pose = CoachPose.sample(lesson.motion, progress: Double(frame) / 100)
+                let pose = CoachPose.sample(motion, progress: Double(frame) / 100)
                 character.update(pose, time: 0, speaking: false)
                 for side in CoachSide.allCases {
                     let prefix = "Bip01_" + (side == .right ? "L" : "R") + "_"
@@ -25,12 +25,12 @@ final class LearningCoachTests: XCTestCase {
                         ("UpperArm", "Forearm", CoachAnatomy.upperArmLength), ("Forearm", "Hand", CoachAnatomy.forearmLength)
                     ] {
                         let actual = try simd_distance(XCTUnwrap(character.position(of: prefix + a)), XCTUnwrap(character.position(of: prefix + b)))
-                        XCTAssertEqual(actual, length, accuracy: 0.001, "\(lesson.id) \(a)")
+                        XCTAssertEqual(actual, length, accuracy: 0.001, "\(motion.rawValue) \(a)")
                     }
                     for (joint, target) in [("Foot", pose.foot(side).position),
                                             ("Thigh", pose.hip(side)), ("Calf", pose.knee(side))] {
                         let actual = try XCTUnwrap(character.position(of: prefix + joint))
-                        XCTAssertLessThan(simd_distance(actual, target), 0.002, "\(lesson.id) \(joint)")
+                        XCTAssertLessThan(simd_distance(actual, target), 0.002, "\(motion.rawValue) \(joint)")
                     }
                 }
             }
@@ -40,8 +40,8 @@ final class LearningCoachTests: XCTestCase {
     @MainActor
     func testCapturedHandsKeepContactAndReturnWithoutSnapping() throws {
         let character = try HumanCoachRig(url: XCTUnwrap(HumanCoachRig.assetURL))
-        for lesson in LearnLesson.all {
-            let plan = CoachChoreography(lesson.motion)
+        for motion in CoachMotion.allCases {
+            let plan = CoachChoreography(motion)
             let dt = plan.duration / 600
             var previous: [String: SIMD3<Float>] = [:]
             for frame in 0...600 {
@@ -50,16 +50,16 @@ final class LearningCoachTests: XCTestCase {
                 for side in CoachSide.allCases {
                     let prefix = "Bip01_" + (side == .right ? "L" : "R") + "_"
                     let wrist = try XCTUnwrap(character.position(of: prefix + "Hand"))
-                    XCTAssertLessThan(simd_distance(wrist, pose.hand(side)), 0.046, lesson.id)
+                    XCTAssertLessThan(simd_distance(wrist, pose.hand(side)), 0.046, motion.rawValue)
                     if pose.handReadiness == 1 {
                         let distance = simd_distance(character.palmCentre(side), pose.catchTarget)
-                        XCTAssertEqual(distance, CoachPose.ballRadius + 0.012, accuracy: 0.008, lesson.id)
+                        XCTAssertEqual(distance, CoachPose.ballRadius + 0.012, accuracy: 0.008, motion.rawValue)
                     }
                     for (joint, limit): (String, Float) in [("Hand", 2.4), ("Forearm", 2.7), ("Finger2", 3.5)] {
                         let key = prefix + joint
                         let point = try XCTUnwrap(character.position(of: key))
                         if let previous = previous[key] {
-                            XCTAssertLessThan(simd_distance(point, previous) / dt, limit, "\(lesson.id) \(joint)")
+                            XCTAssertLessThan(simd_distance(point, previous) / dt, limit, "\(motion.rawValue) \(joint)")
                         }
                         previous[key] = point
                     }
@@ -69,22 +69,22 @@ final class LearningCoachTests: XCTestCase {
     }
 
     func testAllLessonsStayReachableAndLoopWithoutBallOrHandJumps() {
-        for lesson in LearnLesson.all {
-            let plan = CoachChoreography(lesson.motion)
+        for motion in CoachMotion.allCases {
+            let plan = CoachChoreography(motion)
             var previous: CoachPose?
             for frame in 0...1000 {
                 let pose = plan.sample(seconds: Float(frame) / 1000 * plan.duration)
                 XCTAssertTrue(pose.ball.x.isFinite && pose.ball.y.isFinite && pose.ball.z.isFinite)
-                XCTAssertGreaterThanOrEqual(pose.ball.y, CoachPose.ballRadius - 0.001, lesson.id)
+                XCTAssertGreaterThanOrEqual(pose.ball.y, CoachPose.ballRadius - 0.001, motion.rawValue)
                 if let previous {
                     for jump in [simd_distance(previous.ball, pose.ball), simd_distance(previous.leftHand, pose.leftHand),
                                  simd_distance(previous.rightHand, pose.rightHand), simd_distance(previous.pelvis, pose.pelvis)] {
-                        XCTAssertLessThan(jump, 0.025, lesson.id)
+                        XCTAssertLessThan(jump, 0.025, motion.rawValue)
                     }
                 }
                 for side in CoachSide.allCases {
-                    XCTAssertLessThan(simd_distance(pose.hip(side), pose.foot(side).position), CoachAnatomy.thighLength + CoachAnatomy.calfLength - 0.001, lesson.id)
-                    XCTAssertLessThan(simd_distance(pose.shoulder(side), pose.hand(side)), CoachAnatomy.upperArmLength + CoachAnatomy.forearmLength - 0.001, lesson.id)
+                    XCTAssertLessThan(simd_distance(pose.hip(side), pose.foot(side).position), CoachAnatomy.thighLength + CoachAnatomy.calfLength - 0.001, motion.rawValue)
+                    XCTAssertLessThan(simd_distance(pose.shoulder(side), pose.hand(side)), CoachAnatomy.upperArmLength + CoachAnatomy.forearmLength - 0.001, motion.rawValue)
                 }
                 previous = pose
             }
@@ -132,17 +132,17 @@ final class LearningCoachTests: XCTestCase {
     }
 
     func testContactsMeetTheBallAndCatchesAbsorbItsArrival() {
-        for lesson in LearnLesson.all {
-            let plan = CoachChoreography(lesson.motion)
+        for motion in CoachMotion.allCases {
+            let plan = CoachChoreography(motion)
             for contact in plan.contacts {
                 let pose = plan.sample(seconds: contact.time)
-                XCTAssertLessThan(simd_distance(pose.ball, plan.contactPosition(contact)), 0.001, lesson.id)
+                XCTAssertLessThan(simd_distance(pose.ball, plan.contactPosition(contact)), 0.001, motion.rawValue)
                 if contact.kind == .foot {
                     XCTAssertLessThan(simd_distance(pose.ball, pose.foot(contact.side).ballContact), 0.001)
                     let before = plan.sample(seconds: contact.time - 0.005).ball.y
                     let after = plan.sample(seconds: contact.time + 0.005).ball.y
-                    XCTAssertGreaterThan(before, pose.ball.y, lesson.id)
-                    XCTAssertGreaterThan(after, pose.ball.y, lesson.id)
+                    XCTAssertGreaterThan(before, pose.ball.y, motion.rawValue)
+                    XCTAssertGreaterThan(after, pose.ball.y, motion.rawValue)
                 }
             }
             if let time = plan.catchTime {
@@ -162,7 +162,8 @@ final class LearningCoachTests: XCTestCase {
     func testEasierRoutesResolveAndBothFeetAreDemonstrated() {
         let ids = Set(LearnLesson.all.map(\.id))
         XCTAssertEqual(ids.count, LearnLesson.all.count)
-        for lesson in LearnLesson.all { XCTAssertTrue(ids.contains(lesson.easierID)) }
+        XCTAssertEqual(LearnLesson.all.count, 36)
+        for lesson in LearnLesson.all { XCTAssertTrue(ids.contains(lesson.easierID), lesson.id) }
         XCTAssertEqual(CoachChoreography(.otherFootCatch).contacts.first?.side, .left)
         XCTAssertEqual(CoachChoreography(.alternatingCatch).contacts.map(\.side), [.right, .left])
     }

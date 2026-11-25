@@ -10,7 +10,8 @@ final class NativeTabsUITests: XCTestCase {
         app.launchArguments = ["-kicklab.welcome.completed", "YES", "--history-review", history,
             "--leaderboard-samples", "-kicklab.juggling.bestStreak", "\(best)", "-kicklab.profile.displayName", name,
             "-kicklab.appearance", appearance, "-AppleLanguages", "(\(language))", "-AppleLocale", "en_US",
-            "-juggledude.notifications.session-completed", "NO", "-debug.overlaysVisible", "NO"]
+            "-juggledude.notifications.session-completed", "NO", "-debug.overlaysVisible", "NO",
+            "-juggledude.learn.level.v1", "starter"]
         if largeText {
             app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         }

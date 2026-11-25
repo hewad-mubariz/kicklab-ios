@@ -9,6 +9,8 @@ struct JugglingCoachStage: View {
     var sideView = false
     var speaking = false
     var showsPhase = true
+    /// Receives the demonstration's playhead for the beat bar.
+    var clock: CoachClock?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var visible = false
@@ -43,7 +45,7 @@ struct JugglingCoachStage: View {
         .onDisappear { visible = false; synchronize() }
         .onChange(of: shouldRun) { _, _ in synchronize() }
         .onChange(of: slow) { _, _ in synchronize() }
-        .onChange(of: motion) { _, _ in elapsed = 0; started = Date() }
+        .onChange(of: motion) { _, _ in elapsed = 0; started = Date(); report() }
     }
 
     private func synchronize() {
@@ -52,6 +54,12 @@ struct JugglingCoachStage: View {
         started = now
         rate = slow ? 0.5 : 1
         running = shouldRun
+        report()
+    }
+
+    private func report() {
+        clock?.sheet = .procedural(motion)
+        clock?.anchor(media: elapsed, rate: running ? rate : 0, duration: motion.duration)
     }
 }
 

@@ -73,11 +73,15 @@ final class LearningCoach: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         }
         voiceUnavailable = false
         let audio = AVAudioSession.sharedInstance()
-        oldAudio = (audio.category, audio.mode, audio.categoryOptions)
-        do {
-            try audio.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
-            try audio.setActive(true)
-        } catch { restoreAudio(); voiceUnavailable = true; return }
+        // While the camera records for the touch counter it owns the session (play and record,
+        // to the speaker). Speak through it rather than switching it to playback.
+        if audio.category != .playAndRecord {
+            oldAudio = (audio.category, audio.mode, audio.categoryOptions)
+            do {
+                try audio.setCategory(.playback, mode: .spokenAudio, options: [.duckOthers])
+                try audio.setActive(true)
+            } catch { restoreAudio(); voiceUnavailable = true; return }
+        }
         speaking = true; speech.speak(utterance)
     }
     static func utterance(_ text: String) -> AVSpeechUtterance? {
