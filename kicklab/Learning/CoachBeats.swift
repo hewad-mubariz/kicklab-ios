@@ -63,8 +63,8 @@ extension CoachBeatSheet {
     private static let laces = "Laces. Lock your ankle."
     private static let soft = "Soft hands. Reset."
 
-    /// Timing and ball positions measured from the clip library installed as build 143
-    /// (600 × 800, 30 fps). The touch-and-catch clip is a real capture with its own timing;
+    /// Timing and ball positions measured from the staged clip library (600 × 800, 30 fps).
+    /// Touch and catch is the refined real capture (155 frames, new kit, 25 Nov) with its own timing;
     /// the others follow the built-in choreography, except Low touches, which runs four touches in 1.6 s.
     static func clip(_ move: CoachMove) -> CoachBeatSheet? {
         func beat(_ time: Double, _ chip: Int, _ say: String, _ x: CGFloat? = nil, _ y: CGFloat? = nil) -> CoachBeat {
@@ -72,9 +72,9 @@ extension CoachBeatSheet {
         }
         switch move {
         case .touchCatch:
-            return .init(duration: 4.3, chips: ["DROP", "TOUCH", "CATCH"], opening: hold, beats: [
-                beat(0.567, 0, drop), beat(1.067, 1, laces, 214, 456), beat(1.6, 2, soft),
-                beat(2.433, 0, drop), beat(2.933, 1, laces, 202, 530), beat(3.467, 2, soft)])
+            return .init(duration: 5.167, chips: ["DROP", "TOUCH", "CATCH"], opening: hold, beats: [
+                beat(0.5, 0, drop), beat(1.067, 1, laces, 220, 524), beat(1.6, 2, soft),
+                beat(2.367, 0, drop), beat(2.933, 1, laces, 212, 570), beat(3.467, 2, soft)])
         case .otherFootCatch:
             return .init(duration: 3.033, chips: ["DROP", "TOUCH", "CATCH"], opening: "Ball over your other foot.", beats: [
                 beat(0.75, 0, drop), beat(1.165, 1, "Same small touch. Other foot.", 230, 640), beat(1.825, 2, soft)])
