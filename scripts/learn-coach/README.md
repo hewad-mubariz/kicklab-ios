@@ -1,28 +1,45 @@
 # Local lesson coach preview
 
-The debug app can show the same sports coach in all 12 lessons and the Learn home
-hero. These are rendered views of an animated 3D character. Playback supports
-pause, half speed and front/side switching; spoken coaching remains separate.
+The debug app can show one animated 3D coach for Learn's 12 built-in moves and
+the Learn home hero. The coach is rendered offline in Blender to front and side
+videos. Playback supports pause, half speed and front/side switching; spoken
+coaching remains separate.
 
 `CoachDemoMedia` resolves pairs from the app's Application Support/LearnPreview
 directory. Missing or unreadable media falls back to the bundled SceneKit coach.
 Release builds always use that licensed fallback. Do not put the HumGen trial
 model or its rendered media into the app bundle. Preserve its trial watermarks.
 
+## Tools
+
+- Blender 4.5 LTS at `/Applications/Blender.app`. Run every Blender script in
+  the background: `/Applications/Blender.app/Contents/MacOS/Blender -b -P <script> -- <options>`.
+- `ffmpeg` at `/opt/homebrew/bin/ffmpeg`.
+- Rendering uses Cycles on the CPU, because the GPU drops the character's
+  particle hair on this Mac.
+
 ## Generate the local library
 
 The source model and capture are local evaluation artifacts, not repository
-assets. Set `TRIAL_ROOT` to the existing trial artifact directory. It must contain
-`relaxed-coach/relaxed-low-touches.blend` and the reviewed
-`relaxed-coach/LowTouchesFront.mp4` and `LowTouchesSide.mp4` pair.
+assets. Set `TRIAL_ROOT` to a trial artifact directory. It must contain
+`relaxed-coach/relaxed-low-touches.blend` (the character every lesson is built
+on) and the reviewed `relaxed-coach/LowTouchesFront.mp4` and
+`LowTouchesSide.mp4` pair.
 
-1. Compile `ExportChoreography.swift` with `LearnCurriculum.swift` and
-   `CoachChoreography.swift`. Run it with `TRIAL_ROOT/all-lessons/choreography`
-   as its output argument.
-2. Run Blender in background with `build_lesson_scenes.py -- --root TRIAL_ROOT`.
-   This retargets the other 11 drills to the coach's proportions, bakes poses,
+For the football kit, `relaxed-low-touches.blend` is a copy of the kit blend
+made by `character-steps/learn-boots-20261125`. Save that copy from the kit's
+own folder with absolute paths, or the skin textures turn magenta once it
+moves: run `bpy.ops.file.make_paths_absolute()` and then
+`bpy.ops.wm.save_as_mainfile(filepath=..., relative_remap=False)`.
+
+1. Compile `ExportChoreography.swift` with `kicklab/Learning/LearnCurriculum.swift`
+   and `kicklab/Learning/CoachChoreography.swift`. Run it with
+   `TRIAL_ROOT/all-lessons/choreography` as its output argument. It writes one
+   file per built-in move except Low touches.
+2. Run `build_lesson_scenes.py -- --root TRIAL_ROOT`.
+   This retargets the drills to the coach's proportions, bakes poses,
    corrects ball contacts, checks hand reach and loop seams, and saves reviews.
-3. Inspect the contact reviews, then run Blender with
+3. Inspect the contact reviews, then run
    `render_library.py -- --root TRIAL_ROOT --resume`.
    `--only` accepts comma-separated motion names; disjoint groups can render in
    separate processes. `--angles Front` or `--angles Side` splits a long lesson
@@ -36,27 +53,84 @@ assets. Set `TRIAL_ROOT` to the existing trial artifact directory. It must conta
 5. Copy the files in `all-lessons/library` into the debug app's
    `Library/Application Support/LearnPreview` data directory, then relaunch.
 
-Low touches retains the cleaned boy-footage capture. The other drills use the
-existing lesson choreography with hand, instep, floor and thigh contacts adapted
-to this character. Each drill has its own movement and cycle duration.
+### Touch and catch, and Low touches
+
+Two moves come from real motion, not from the exported choreography:
+
+- **Low touches** keeps the cleaned Rokoko Vision capture of user-provided boy
+  juggling footage. `render_library.py` copies its pair from `relaxed-coach/`.
+- **Touch and catch** is a refined Rokoko capture rendered in the kit by
+  `character-steps/learn-boots-20261125/render_kit.py` (155 frames). Render the
+  other ten moves with `--only`, put this pair into `library/` instead, and set
+  its entry in `choreography/manifest.json` to 155 frames before step 4.
+
+## How the authored moves are posed
+
+The other drills use the lesson choreography with hand, instep, floor and thigh
+contacts adapted to this character. Each drill has its own movement and cycle
+duration.
 
 The five catch drills use an open-hand preparation, shared forearm/wrist roll,
 separated fingers and an eased receive. Their ball paths retain the original
 foot/floor contacts and use gravity between contacts, with a small settling
-motion after the catch. The receive point accounts for this character's arm
-length and keeps the forearms in front of the shirt. Bounce-and-catch uses a
-smaller knee bend for its raised receive point. These are authored adjustments
-informed by the first reviewed reference video's side-view demonstration;
-they are not new motion capture or a finger-motion extraction from that video.
+motion after the catch. Bounce-and-catch uses a smaller knee bend for its
+raised receive point. These are authored adjustments informed by the first
+reviewed reference video's side-view demonstration; they are not new motion
+capture or a finger-motion extraction from that video.
+
+Arms, so they never fold across the belly or chest:
+
+- The ball is held and received in front of the chest (its sideways offset is
+  scaled to 0.3), as in the real capture. Held over the kicking foot, the far
+  arm had to reach across the body.
+- While the ball is in the air the hands leave it almost completely (reach
+  falls to 0.12) and rest wide with the elbows out: ready point
+  (±0.33, −0.22, 0.10) from the pelvis, with the elbow pole swung outward.
+- In the touch loops the hands rest at (±0.30, −0.18, 0.10). A wider rest
+  point left Alternating feet's wrist out of reach.
+- The arm opposite the touching leg lifts a little around each touch, as a
+  player balances.
+
+## Character steps
+
+`character-steps/` keeps the Blender scripts that made the character, the kit
+and the two captured moves. They were run from `artifacts/<folder>/` and keep
+those folder names, so the paths between folders still read correctly. They
+are a record of how the current coach was made, not a one-command rebuild: the
+HumGen add-on and its content, the capture FBX files and the source videos are
+not in the repository. Review, comparison, labelling and phone-staging scripts
+stayed in the artifact folders.
+
+In order:
+
+1. `learn-trials-20261123`: `setup_humgen.py` installs the trial add-on and
+   content; `preview_humgen.py` makes `character-trial.blend`;
+   `retarget_trial.py` (with `rokoko_clip.py`) puts a Rokoko FBX on it;
+   `finish_motion_preview.py` grounds the shoes and rebuilds the tracked ball;
+   `sports_preview.py` builds the sports kit and cleans the capture's wrists
+   and fingers; `prepare_low_touch_loop.py` cuts the four-touch loop and
+   `relax_low_touch_posture.py` relaxes its torso and arms into
+   `relaxed-coach/relaxed-low-touches.blend`.
+2. `learn-capture-20261124`: `preview_captured_body.py`,
+   `finish_capture_preview.py` and `add_capture_contacts.py` put the
+   touch-and-catch capture on that character, ground it and add ball and hand
+   contacts.
+3. `learn-refinement-20261125`: `refine_capture.py` (with `character_fit.py`)
+   refines contacts, proportions and shoes into `refined-capture.blend`.
+4. `learn-kit-20261125`: `make_kit.py` models the knee-high socks and boots
+   into `football-kit.blend`; `validate_kit.py` checks the animation is
+   unchanged.
+5. `learn-boots-20261125`: `make_boots.py` refines only the boots;
+   `validate_kit.py` checks the socks and animation are unchanged;
+   `render_kit.py` renders the touch-and-catch pair.
 
 ## Validation
 
-- `CoachDemoVideoTests`: pause, looping, half speed, angle phase preservation,
-  rapid angle changes, failed-media fallback and unique lesson pairs.
-- `LearningCoachUITests/testSameCharacterAcrossTheWholeCurriculum`: Learn hero
-  and all 12 lessons, both angles, pause and resume. Stage the library first;
-  the review skips if it is absent.
-- The low-touch UI review also covers background pause and spoken coaching.
+- `LearnProgressTests`: the clip beat tables match the choreography timing
+  (except the two captured moves, which have their own measured timing), and a
+  move without its own pair borrows its fallback's clips.
+- `LearningCoachTests`: the built-in coach's reach, contacts, gravity and loop
+  seams.
 
 The local artifact report `library-verification.json` records media hashes and
 durations. Trial media is for local evaluation; a production asset license and

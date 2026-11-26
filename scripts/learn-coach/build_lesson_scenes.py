@@ -210,8 +210,23 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
         start_ball.y = max(start_ball.y, -.31)
         catch_ball.y = max(catch_ball.y, -.31)
         catch_ball.z = max(catch_ball.z, 1.13)
+        # Hold and receive the ball in front of the chest, as in the real capture.
+        # Over the kicking foot, the far arm had to reach across the belly.
+        start_ball.x *= .3
+        catch_ball.x *= .3
         release = contacts[0]['time'] - math.sqrt(2 * (start_ball.z - contact_points[0].z) / 9.81)
         catch_time = data['catchTime']
+
+    def balance(t, sign):
+        # The arm opposite the touching leg rises a little, as a player balances.
+        lift = 0.0
+        for c in contacts:
+            if c['kind'] == 'floor' or (1 if c['side'] > 0 else -1) == sign:
+                continue
+            dt = abs(t - c['time'])
+            dt = min(dt, abs(data['sourceDuration'] - dt))
+            lift = max(lift, math.exp(-(dt / .2) ** 2))
+        return Vector((sign * .035, -.02, .065)) * lift
 
     def flight(a, b, t, duration):
         u = max(0, min(1, t / duration))
@@ -264,11 +279,11 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
             if catches:
                 t = pose['sourceTime']
                 if t < contacts[0]['time']:
-                    reach = 1 - .65*ease((t-release+.02)/.32)
+                    reach = 1 - .88*ease((t-release+.02)/.32)
                     grip = 1 - ease((t-release+.09)/.15)
                 elif t < catch_time:
                     anticipation = min(.60 if sign > 0 else .575, catch_time-contacts[0]['time'])
-                    reach = .35 + .65*ease((t-catch_time+anticipation)/(anticipation-.025))
+                    reach = .12 + .88*ease((t-catch_time+anticipation)/(anticipation-.025))
                     grip = ease((t-catch_time+.06)/.20)
                 else:
                     reach = 1
@@ -277,14 +292,15 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
                 grasp_normal = Vector((-sign*.85,.35,.40)).normalized()
                 finger_lift = max(.12, min(.53, .53+(centre.z-1.15)*2.5))
                 grasp_q = hand_rotation(suffix, grasp_normal.copy(), Vector((-sign*.22,-.85,finger_lift)))
-                ready = pelvis + Vector((sign*.27, -.20, .20))
-                pole = Vector((sign*.45,-.15,-1)).lerp(Vector((sign*.30,-.60,-1)),reach)
+                # Relaxed, wide arms while the ball is in the air; elbows out, never across the belly.
+                ready = pelvis + Vector((sign*.33, -.22, .10)) + balance(t, sign)*(1-reach)
+                pole = Vector((sign*.85,.15,-1)).lerp(Vector((sign*.40,-.50,-1)),reach)
             else:
                 grip = pose['grip']
                 neutral_q = hand_rotation(suffix, Vector((-sign,0,0)), Vector((sign*.05,-.1,-1)))
                 grasp_normal = Vector((-sign*.90,0,.44)).normalized()
                 grasp_q = hand_rotation(suffix, grasp_normal.copy(), Vector((0,-1,.08)))
-                ready = pelvis + Vector((sign*.285, -.145, .15))
+                ready = pelvis + Vector((sign*.30, -.18, .10)) + balance(pose['sourceTime'], sign)*.8
                 pole = Vector((sign*.5,.6,-.2)).lerp(Vector((sign*.5,-.1,-1)), reach)
             q = neutral_q.slerp(grasp_q, reach)
             palm = centre - grasp_normal * (RADIUS+.008)
