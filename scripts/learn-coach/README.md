@@ -46,7 +46,12 @@ moves: run `bpy.ops.file.make_paths_absolute()` and then
 2. Run `build_lesson_scenes.py -- --root TRIAL_ROOT`.
    This retargets the drills to the coach's proportions, bakes poses,
    corrects ball contacts, checks hand reach and loop seams, and saves reviews.
-3. Inspect the contact reviews, then run
+3. Inspect the contact reviews. For catch drills, run
+   `audit_hand_surfaces.py -- --root REVIEW_DIRECTORY --only bounceCatch,otherFootCatch,twoTouchCatch,alternatingCatch`
+   in Blender with `--python-exit-code 1`. This checks the evaluated hand skin
+   against the ball in every frame; finger-bone clearance alone is insufficient.
+   `build_lesson_scenes.py --skip-review-renders` can bake an isolated revision
+   for these checks before rendering. Then run
    `render_library.py -- --root TRIAL_ROOT --resume`.
    `--only` accepts comma-separated motion names; disjoint groups can render in
    separate processes. `--angles Front` or `--angles Side` splits a long lesson
@@ -77,8 +82,12 @@ The other drills use the lesson choreography with hand, instep, floor and thigh
 contacts adapted to this character. Each drill has its own movement and cycle
 duration.
 
-The five catch drills use an open-hand preparation, shared forearm/wrist roll,
-separated fingers and an eased receive. Their ball paths retain the original
+The authored catch drills use an open-hand preparation, shared forearm/wrist roll,
+separated fingers and an eased receive. Fingers follow the forearm into the hold,
+and relaxed hands align with the forearm while the ball is in flight. The fingers
+have a slight, varied curl between catches. A 31 mm offset from the palm marker
+accounts for hand skin thickness; verify the evaluated mesh after any change.
+Their ball paths retain the original
 foot/floor contacts and use gravity between contacts, with a small settling
 motion after the catch. Bounce-and-catch uses a smaller knee bend for its
 raised receive point. These are authored adjustments informed by the first
@@ -91,8 +100,10 @@ Arms, so they never fold across the belly or chest:
   scaled to 0.3), as in the real capture. Held over the kicking foot, the far
   arm had to reach across the body.
 - While the ball is in the air the hands leave it almost completely (reach
-  falls to 0.12) and rest wide with the elbows out: ready point
-  (±0.33, −0.22, 0.10) from the pelvis, with the elbow pole swung outward.
+  falls to 0.12). Their ready position is 0.20 m forward and 0.18 m above the
+  pelvis, with lateral position `0.5 * pelvis.x ± 0.36 m` plus the balancing
+  offset. This keeps weight shifts from pulling the fingertips into the ball's
+  flight corridor. The elbow pole swings outward.
 - In the touch loops the hands rest at (±0.30, −0.18, 0.10). A wider rest
   point left Alternating feet's wrist out of reach.
 - The arm opposite the touching leg lifts a little around each touch, as a

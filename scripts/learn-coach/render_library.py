@@ -92,7 +92,8 @@ for entry in json.loads((output / 'choreography/manifest.json').read_text()):
         temporary.replace(destination)
         print('LESSON_VIDEO_READY', motion, angle, flush=True)
 
-for angle in ['Front', 'Side']:
-    name = f'LowTouches{angle}.mp4'
-    shutil.copy2(root / 'relaxed-coach' / name, library / name)
+if not options.only or 'lowTouches' in options.only.split(','):
+    for angle in options.angles:
+        name = f'LowTouches{angle}.mp4'
+        shutil.copy2(root / 'relaxed-coach' / name, library / name)
 print('LIBRARY_PASS_FINISHED', flush=True)

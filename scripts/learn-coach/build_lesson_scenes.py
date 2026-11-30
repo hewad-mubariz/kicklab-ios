@@ -12,11 +12,13 @@ args = argparse.ArgumentParser()
 args.add_argument('--root', type=Path, required=True)
 args.add_argument('--only', default='')
 args.add_argument('--output', type=Path)
+args.add_argument('--skip-review-renders', action='store_true')
 options = args.parse_args(sys.argv[sys.argv.index('--') + 1:])
 ROOT = options.root.resolve()
 OUT = options.output.resolve() if options.output else ROOT / 'all-lessons'
 SOURCE = ROOT / 'relaxed-coach/relaxed-low-touches.blend'
 RADIUS = .11
+PALM_SKIN_CLEARANCE = .031
 
 def ease(x):
     x = max(0, min(1, x))
@@ -288,12 +290,17 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
                 else:
                     reach = 1
                     grip = ease((t-catch_time+.06)/.20)
-                neutral_q = hand_rotation(suffix, Vector((-sign*.8,0,.6)), Vector((0,-.8,-.3)))
+                neutral_q = hand_rotation(suffix, Vector((-sign*.95,.05,.30)), Vector((0,-.6,-.6)))
                 grasp_normal = Vector((-sign*.85,.35,.40)).normalized()
-                finger_lift = max(.12, min(.53, .53+(centre.z-1.15)*2.5))
+                # Follow the forearm into the hold instead of cocking the
+                # fingers upward while the elbow sits above the wrist.
+                finger_lift = max(-.38, min(.18, -.15+(centre.z-1.20)*1.6))
                 grasp_q = hand_rotation(suffix, grasp_normal.copy(), Vector((-sign*.22,-.85,finger_lift)))
                 # Relaxed, wide arms while the ball is in the air; elbows out, never across the belly.
-                ready = pelvis + Vector((sign*.33, -.22, .10)) + balance(t, sign)*(1-reach)
+                ready = pelvis + Vector((sign*.34, -.20, .18)) + balance(t, sign)*(1-reach)
+                # Weight transfer must not pull the loose hand into the ball's
+                # flight corridor. Leave room for the fingertips as well as the wrist.
+                ready.x = pelvis.x*.5 + sign*.36 + balance(t, sign).x*(1-reach)
                 pole = Vector((sign*.85,.15,-1)).lerp(Vector((sign*.40,-.50,-1)),reach)
             else:
                 grip = pose['grip']
@@ -303,7 +310,9 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
                 ready = pelvis + Vector((sign*.30, -.18, .10)) + balance(pose['sourceTime'], sign)*.8
                 pole = Vector((sign*.5,.6,-.2)).lerp(Vector((sign*.5,-.1,-1)), reach)
             q = neutral_q.slerp(grasp_q, reach)
-            palm = centre - grasp_normal * (RADIUS+.008)
+            # The palm marker is inside the hand mesh. Allow for its skin
+            # thickness so a bone-space contact cannot bury skin in the ball.
+            palm = centre - grasp_normal * (RADIUS+(PALM_SKIN_CLEARANCE if catches else .008))
             grasp = palm - grasp_q @ hand_axes[suffix][1]
             wrist = ready.lerp(grasp, reach)
             errors.append(solve('upper_arm'+suffix, 'forearm'+suffix, 'hand'+suffix, wrist, pole))
@@ -311,6 +320,12 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
                 # Let the forearm share the hand's axial orientation. Otherwise
                 # the whole twist is concentrated at the wrist skinning joint.
                 direction = (point('hand'+suffix)-point('forearm'+suffix)).normalized()
+                finger_direction = q @ Vector((0,1,0))
+                # Away from the ball, let the hand hang in line with its own
+                # forearm. A fixed world-space palm pose kinks the wrist as the
+                # player's weight shifts between feet.
+                aligned = finger_direction.rotation_difference(direction) @ q
+                q = q.slerp(aligned, 1-reach)
                 finger_direction = q @ Vector((0,1,0))
                 set_rotation('forearm'+suffix, finger_direction.rotation_difference(direction) @ q)
                 wrist_bends.append(math.degrees(direction.angle(finger_direction)))
@@ -322,7 +337,11 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
                     normal=rest_q[name].inverted() @ hand_axes[suffix][2]
                     axis=Vector((0,1,0)).cross(normal).normalized()
                     if catches:
-                        curl = [-8,0,0][joint-1]*(1-grip) + [-3,5,3][joint-1]*grip
+                        # A loose hand has a small, uneven finger curl. Open it
+                        # for the approaching ball, then settle around its side.
+                        open_curl = [-5,0,0][joint-1]
+                        relaxed_curl = [neutral,neutral*.85,neutral*.45][joint-1]
+                        curl = (relaxed_curl*(1-reach)+open_curl*reach)*(1-grip) + [-3,5,3][joint-1]*grip
                         across = (rest['f_index.01'+suffix].translation-rest['f_pinky.01'+suffix].translation).normalized()
                         spread_axis = (rest_q[name] @ Vector((0,1,0))).cross(across).normalized()
                         spread_axis = rest_q[name].inverted() @ spread_axis
@@ -370,7 +389,7 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
     assert (Vector(samples[0]['ball'])-Vector(samples[-1]['ball'])).length < .002
     held_distances = [d for s in samples if s['held'] == 1 for d in s['palm_distances']]
     if held_distances:
-        assert max(abs(d-(RADIUS+.008)) for d in held_distances) < .008
+        assert max(abs(d-(RADIUS+PALM_SKIN_CLEARANCE)) for d in held_distances) < .008
     max_wrist_step = max((Vector(a['joints'][n])-Vector(b['joints'][n])).length
                          for a,b in zip(samples,samples[1:]) for n in ['hand.L','hand.R'])
     if catches:
@@ -401,7 +420,7 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
     (directory/'motion-review.json').write_text(json.dumps(review,indent=2))
     # Review the start, first touch/bounce, and catch (or second contact).
     times=[0,contacts[0]['time'],data['catchTime'] if data['catchTime'] is not None else contacts[-1]['time']]
-    for i,t in enumerate(times):
+    for i,t in enumerate([] if options.skip_review_renders else times):
         frame=1+round(t/data['sourceDuration']*data['frameCount'])
         scene.frame_set(frame); scene.render.filepath=str(directory/f'review-{i}.png')
         bpy.ops.render.render(write_still=True)
