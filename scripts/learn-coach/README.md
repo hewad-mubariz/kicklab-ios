@@ -70,7 +70,16 @@ moves: run `bpy.ops.file.make_paths_absolute()` and then
 Two moves come from real motion, not from the exported choreography:
 
 - **Low touches** keeps the cleaned Rokoko Vision capture of user-provided boy
-  juggling footage. `render_library.py` copies its pair from `relaxed-coach/`.
+  juggling footage. `build_low_touch_kit.py -- --source OLD_LOOP_BLEND
+  --character CURRENT_KIT_BLEND --output REVIEW_DIRECTORY` transfers the
+  48-frame loop onto the fitted kit character. It preserves ankle/wrist paths
+  with two-bone solves and grounds the replacement soles with a shared vertical
+  shift of body and ball. It checks kit geometry, limb reach, boot/ball contact,
+  grounding and loop closure. Run Blender with `--python-exit-code 1`.
+  Inspect its front/side stills, then use `render_low_touch_kit.py -- --scene
+  REVIEW_DIRECTORY/low-touches-kit.blend --output LIBRARY --angle Front`
+  (and `--angle Side`). After review, replace the pair in `relaxed-coach/` too:
+  `render_library.py` copies that pair, so leaving it stale restores the old kit.
 - **Touch and catch** is a refined Rokoko capture rendered in the kit by
   `character-steps/learn-boots-20261125/render_kit.py` (155 frames). Render the
   other ten moves with `--only`, put this pair into `library/` instead, and set
