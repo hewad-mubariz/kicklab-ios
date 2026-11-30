@@ -23,7 +23,7 @@ struct LearnHubView: View {
     private static var askedThisLaunch = false
     private static let panel = Color(red: 0.055, green: 0.075, blue: 0.072)
 
-    private var viewingLevel: LearnLevel { level ?? progress.homeLevel }
+    private var viewingLevel: LearnLevel { progress.visibleLevel(for: level ?? progress.homeLevel) }
     private var lessons: [LearnLesson] { progress.lessons(in: viewingLevel) }
     private var stageLesson: LearnLesson? { picked.flatMap { lessons.contains($0) ? $0 : nil } ?? progress.nextLesson(in: viewingLevel) }
     private var ink: Color { TrainingHomeStyle.ink(scheme) }
@@ -158,19 +158,6 @@ struct LearnHubView: View {
                 .buttonStyle(SessionPressStyle()).padding(.top, 8)
                 .disabled(!unlocked)
                 .accessibilityIdentifier("learn-start")
-            } else {
-                Text("COMING SOON").font(.system(size: 11, weight: .heavy, design: .monospaced)).tracking(1.4)
-                    .foregroundStyle(TrainingHomeStyle.lime)
-                Text("\(viewingLevel.title) lessons are on the way.").font(TrainingHomeStyle.display(36, relativeTo: .largeTitle))
-                    .foregroundStyle(.white)
-                Text("\(progress.comingCount(in: viewingLevel)) lessons arrive as soon as the coach learns their moves.")
-                    .font(.subheadline).foregroundStyle(.white.opacity(0.65))
-                if let fallback = LearnLevel.ladder.last(where: { !progress.lessons(in: $0).isEmpty && $0 != viewingLevel }) {
-                    Button { withAnimation(.smooth) { level = fallback; picked = nil } } label: {
-                        Text("Go to \(fallback.title)").font(.system(size: 18, weight: .bold)).frame(maxWidth: .infinity, minHeight: 58)
-                            .foregroundStyle(TrainingHomeStyle.buttonInk).background(TrainingHomeStyle.lime, in: .rect(cornerRadius: 18))
-                    }.buttonStyle(SessionPressStyle()).padding(.top, 8).accessibilityIdentifier("learn-start")
-                }
             }
         }
         .frame(maxWidth: 560, alignment: .leading).frame(maxWidth: .infinity)
@@ -193,7 +180,7 @@ struct LearnHubView: View {
 
     private var levelMenu: some View {
         Menu {
-            ForEach(LearnLevel.ladder) { item in
+            ForEach(progress.availableLevels) { item in
                 Button {
                     withAnimation(.smooth) { level = item; picked = nil }
                 } label: {
@@ -237,10 +224,6 @@ struct LearnHubView: View {
                         if stars > 0 { Image(systemName: "checkmark").font(.system(size: 11, weight: .heavy)).foregroundStyle(TrainingHomeStyle.buttonInk) }
                     }.frame(width: 26, height: 26)
                 }
-                ForEach(0..<min(6, progress.comingCount(in: viewingLevel)), id: \.self) { _ in
-                    Circle().strokeBorder(TrainingHomeStyle.line(scheme), style: StrokeStyle(lineWidth: 1.5, dash: [3, 3]))
-                        .frame(width: 26, height: 26)
-                }
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("\(progress.doneCount(in: viewingLevel)) of \(lessons.count) lessons done")
@@ -254,7 +237,6 @@ struct LearnHubView: View {
             ScrollView(.horizontal, showsIndicators: false) {
                 LazyHStack(alignment: .top, spacing: 12) {
                     ForEach(lessons) { lesson in card(lesson) }
-                    if progress.comingCount(in: viewingLevel) > 0 { comingCard }
                 }
                 .padding(.horizontal, 20)
             }
@@ -310,31 +292,12 @@ struct LearnHubView: View {
         }
     }
 
-    private var comingCard: some View {
-        let count = progress.comingCount(in: viewingLevel)
-        return VStack(alignment: .leading, spacing: 8) {
-            VStack(spacing: 8) {
-                Text("+\(count)").font(TrainingHomeStyle.display(40, relativeTo: .title)).foregroundStyle(ink)
-                Text(count == 1 ? "lesson on\nthe way" : "lessons on\nthe way")
-                    .font(.system(size: 11, weight: .heavy, design: .monospaced)).tracking(1).multilineTextAlignment(.center)
-                    .foregroundStyle(muted)
-            }
-            .frame(width: 138, height: 178)
-            .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(TrainingHomeStyle.line(scheme), style: StrokeStyle(lineWidth: 1.5, dash: [6, 5])))
-            Text("The coach is learning these moves.").font(.system(size: 13)).foregroundStyle(muted)
-                .lineLimit(2, reservesSpace: true)
-        }
-        .frame(width: 138, alignment: .leading)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier("learn-coming")
-    }
-
     private var stuck: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Stuck on something?").font(.system(size: 19, weight: .bold)).padding(.horizontal, 20)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(LearnFix.all) { item in
+                    ForEach(progress.readyFixes) { item in
                         Button {
                             if item.opensLesson { opened = .lesson(item.lessonID) } else { fix = item }
                         } label: {
@@ -357,7 +320,7 @@ struct LearnHubView: View {
             Text("All levels").font(.system(size: 19, weight: .bold)).padding(.horizontal, 20)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    ForEach(LearnLevel.ladder) { item in
+                    ForEach(progress.availableLevels) { item in
                         let on = item == viewingLevel
                         let count = progress.lessons(in: item).count
                         Button { withAnimation(.smooth) { level = item; picked = nil } } label: {
@@ -368,7 +331,7 @@ struct LearnHubView: View {
                                     if progress.isComplete(item) { Image(systemName: "checkmark.circle.fill").font(.system(size: 15)) }
                                 }
                                 Text(item.title).font(.system(size: 14, weight: .bold))
-                                Text(count == 0 ? "Soon" : "\(progress.doneCount(in: item))/\(count)")
+                                Text("\(progress.doneCount(in: item))/\(count)")
                                     .font(.system(size: 11, weight: .semibold, design: .monospaced)).opacity(0.7)
                             }
                             .padding(12).frame(width: 104, alignment: .leading)
@@ -411,6 +374,7 @@ struct LearnHubView: View {
 /// First visit: one question picks the level, or 30 seconds on camera does.
 struct LearnPlacementView: View {
     let onPlace: (LearnLevel) -> Void
+    @ObservedObject private var progress = LearnProgress.shared
     @State private var testing = false
 
     var body: some View {
@@ -426,11 +390,11 @@ struct LearnPlacementView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
                 .padding(.top, 26).padding(.bottom, 10)
-                ForEach(LearnLevel.ladder) { level in
+                ForEach(progress.availableLevels) { level in
                     Button { onPlace(level) } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Text(level.answer).font(.system(size: 18, weight: .bold))
+                                Text(progress.placementAnswer(for: level)).font(.system(size: 18, weight: .bold))
                                 Text(level.title.uppercased()).font(.system(size: 10, weight: .heavy, design: .monospaced))
                                     .tracking(1.2).foregroundStyle(TrainingHomeStyle.lime)
                             }

@@ -57,8 +57,32 @@ final class LearnProgress: ObservableObject {
         if fresh != available { available = fresh }
     }
 
-    func isReady(_ lesson: LearnLesson) -> Bool { lesson.level == .fix || available.contains(lesson.move) }
+    func isReady(_ lesson: LearnLesson) -> Bool {
+        if lesson.level == .fix, let fix = LearnFix.all.first(where: { $0.id == lesson.id }) { return isReady(fix) }
+        return available.contains(lesson.move)
+    }
+    /// A comparison needs both demonstrations; a shortcut only needs its lesson.
+    func isReady(_ fix: LearnFix) -> Bool {
+        isReady(LearnLesson.lesson(fix.lessonID)) && (fix.opensLesson || (available.contains(fix.mistake) && available.contains(fix.fix)))
+    }
+    var readyFixes: [LearnFix] { LearnFix.all.filter(isReady) }
     func lessons(in level: LearnLevel) -> [LearnLesson] { LearnLesson.lessons(in: level).filter(isReady) }
+    var availableLevels: [LearnLevel] { LearnLevel.ladder.filter { !lessons(in: $0).isEmpty } }
+
+    /// Keep saved placement intact while showing a level with a demonstration today.
+    func visibleLevel(for requested: LearnLevel) -> LearnLevel {
+        availableLevels.last { ($0.number ?? 0) <= (requested.number ?? 1) } ?? .starter
+    }
+
+    func placementAnswer(for level: LearnLevel) -> String {
+        guard level == availableLevels.last else { return level.answer }
+        switch level {
+        case .skilled: return "20 or more"
+        case .player: return "5 or more"
+        case .builder: return "1 or more"
+        default: return level.answer
+        }
+    }
     /// Lessons planned for a level whose move isn't on this device yet.
     func comingCount(in level: LearnLevel) -> Int { LearnLesson.lessons(in: level).count - lessons(in: level).count }
     func stars(for lesson: LearnLesson) -> Int { stars[lesson.id] ?? 0 }
@@ -70,6 +94,7 @@ final class LearnProgress: ObservableObject {
 
     /// The first lesson of every level is open. Each later one opens once the lesson before it has a star.
     func isUnlocked(_ lesson: LearnLesson) -> Bool {
+        guard isReady(lesson) else { return false }
         if lesson.level == .fix { return true }
         let list = lessons(in: lesson.level)
         guard let index = list.firstIndex(of: lesson) else { return false }
@@ -78,8 +103,11 @@ final class LearnProgress: ObservableObject {
 
     /// The level Learn opens on: where the player was placed, moved on past finished levels.
     var homeLevel: LearnLevel {
-        var level = placedLevel ?? .starter
-        while isComplete(level), let next = level.next, !lessons(in: next).isEmpty { level = next }
+        let levels = availableLevels
+        var level = visibleLevel(for: placedLevel ?? .starter)
+        while isComplete(level), let index = levels.firstIndex(of: level), index + 1 < levels.count {
+            level = levels[index + 1]
+        }
         return level
     }
 

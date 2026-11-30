@@ -44,6 +44,8 @@ final class LearnProgressTests: XCTestCase {
         XCTAssertEqual(progress.lessons(in: .player).count, 5)
         XCTAssertEqual(progress.lessons(in: .skilled).map(\.id), ["move-with-ball"])
         XCTAssertTrue(progress.lessons(in: .freestyle).isEmpty)
+        XCTAssertEqual(progress.availableLevels, [.starter, .builder, .player, .skilled])
+        XCTAssertEqual(progress.placementAnswer(for: .skilled), "20 or more")
         XCTAssertEqual(progress.comingCount(in: .freestyle), 5)
         let shown = LearnLevel.ladder.flatMap { progress.lessons(in: $0) }
         XCTAssertEqual(Set(shown.compactMap(\.motion)), Set(CoachMotion.allCases))
@@ -55,6 +57,46 @@ final class LearnProgressTests: XCTestCase {
         XCTAssertEqual(progress.lessons(in: .starter).map(\.id),
                        ["bounce-catch", "bounce-touch-catch", "touch-catch", "find-laces", "other-foot-catch"])
         XCTAssertEqual(progress.lessons(in: .freestyle).map(\.id), ["around-world"])
+        XCTAssertEqual(progress.availableLevels, LearnLevel.ladder)
+        XCTAssertEqual(progress.placementAnswer(for: .skilled), "20 to 50")
+    }
+
+    @MainActor
+    func testHiddenPlacementAndStarsReturnWhenTheClipIsInstalled() {
+        defaults.set(LearnLevel.freestyle.rawValue, forKey: LearnProgress.levelKey)
+        defaults.set(["around-world": 2], forKey: LearnProgress.starsKey)
+        var clips: Set<CoachMove> = []
+        let progress = LearnProgress(defaults: defaults, hasClip: { clips.contains($0) })
+        XCTAssertEqual(progress.placedLevel, .freestyle)
+        XCTAssertEqual(progress.homeLevel, .skilled)
+        XCTAssertEqual(progress.nextLesson(in: progress.homeLevel)?.id, "move-with-ball")
+        XCTAssertFalse(progress.isUnlocked(.lesson("around-world")))
+        XCTAssertEqual(progress.stars(for: .lesson("around-world")), 2)
+
+        clips.insert(.aroundTheWorld)
+        progress.refreshLibrary()
+        XCTAssertEqual(progress.homeLevel, .freestyle)
+        XCTAssertTrue(progress.isUnlocked(.lesson("around-world")))
+        XCTAssertEqual(progress.stars(for: .lesson("around-world")), 2)
+
+        clips.removeAll()
+        progress.refreshLibrary()
+        XCTAssertEqual(progress.visibleLevel(for: .freestyle), .skilled)
+        XCTAssertEqual(progress.placedLevel, .freestyle)
+    }
+
+    @MainActor
+    func testFixesRequireBothDemonstrationsAndTheirPracticeLesson() {
+        let original = progress()
+        XCTAssertEqual(original.readyFixes.map(\.id), ["fix-weak-foot"])
+        XCTAssertEqual(original.lessons(in: .fix).map(\.id), ["fix-weak-foot"])
+        XCTAssertFalse(original.isUnlocked(.lesson("fix-too-high")))
+
+        let withMistakes = progress(clips: [.mistakeHigh, .readyStance])
+        XCTAssertEqual(withMistakes.readyFixes.map(\.id), ["fix-too-high", "fix-weak-foot"])
+        XCTAssertFalse(withMistakes.isReady(.lesson("fix-late")), "Its practice lesson still has no demonstration.")
+        let complete = progress(clips: [.readyStance, .bounceTouchCatch])
+        XCTAssertTrue(complete.isReady(.lesson("fix-late")))
     }
 
     @MainActor

@@ -61,7 +61,7 @@ struct LearnFixSheet: View {
             VStack(alignment: .leading, spacing: 18) {
                 Text("What went wrong?").font(TrainingHomeStyle.display(36, relativeTo: .largeTitle)).padding(.top, 8)
                 VStack(spacing: 8) {
-                    ForEach(LearnFix.all) { fix in
+                    ForEach(progress.readyFixes) { fix in
                         Button {
                             if fix.opensLesson { open(.lesson(fix.lessonID)) } else { withAnimation(.snappy) { selected = fix } }
                         } label: {

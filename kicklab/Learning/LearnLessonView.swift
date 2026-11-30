@@ -15,6 +15,10 @@ struct LearnLessonView: View {
     @State private var step: Step = .watch
     @State private var showsSteps = false
     @State private var fix: LearnFix?
+    private var readyFix: LearnFix? {
+        let fixes = progress.readyFixes.filter { !$0.opensLesson }
+        return fixes.first { $0.lessonID == lesson.id } ?? fixes.first
+    }
     @State private var trying = false
     @State private var starsShown = 0
     @AppStorage("juggledude.learn.voice.v1") private var voice = true
@@ -216,8 +220,10 @@ struct LearnLessonView: View {
                 if lesson.touchesPerTry == nil { startPractice() } else { coach.pause(); trying = true }
             }
             HStack(spacing: 10) {
-                secondary("Something went wrong?", icon: "wrench.adjustable", identifier: "learn-fix") {
-                    fix = LearnFix.all.first { $0.lessonID == lesson.id } ?? LearnFix.all[0]
+                if let readyFix {
+                    secondary("Something went wrong?", icon: "wrench.adjustable", identifier: "learn-fix") {
+                        fix = readyFix
+                    }
                 }
                 if easierLesson != nil {
                     secondary("Make it easier", icon: "arrow.down.right", identifier: "learn-easier", action: easier)
@@ -308,9 +314,9 @@ struct LearnLessonView: View {
                 secondary("Again", icon: "arrow.counterclockwise", identifier: "learn-again") {
                     step = .watch; playing = true
                 }
-                if result.stars == 0 {
+                if result.stars == 0, let readyFix {
                     secondary("What went wrong?", icon: "wrench.adjustable", identifier: "learn-fix") {
-                        fix = LearnFix.all.first { $0.lessonID == lesson.id } ?? LearnFix.all[0]
+                        fix = readyFix
                     }
                 }
             }

@@ -10,6 +10,13 @@ directory. Missing or unreadable media falls back to the bundled SceneKit coach.
 Release builds always use that licensed fallback. Do not put the HumGen trial
 model or its rendered media into the app bundle. Preserve its trial watermarks.
 
+Learn shows only lessons with a built-in performance or an installed clip pair.
+Empty levels, upcoming-lesson cards and unfinished mistake comparisons stay
+hidden. A comparison needs both demonstrations and its practice lesson. Planned
+definitions and saved stars remain intact; installing a finished pair makes its
+lesson available again. A saved placement in an empty level opens the nearest
+earlier playable level without changing the saved placement.
+
 ## Tools
 
 - Blender 4.5 LTS at `/Applications/Blender.app`. Run every Blender script in

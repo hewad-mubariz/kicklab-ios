@@ -39,8 +39,8 @@ final class LearningCoachUITests: XCTestCase {
         attach(app, "Lesson - watch")
         app.buttons["learn-speed"].tap()
         XCTAssertEqual(app.buttons["learn-speed"].label, "Half speed")
-        app.buttons["learn-angle"].tap()
-        XCTAssertEqual(app.buttons["learn-angle"].label, "Side view")
+        app.buttons["Side"].tap()
+        waitForLabel(app.buttons["learn-angle"], "Side view")
         app.buttons["learn-steps"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["learn-steps-sheet"].waitForExistence(timeout: 5))
         attach(app, "Lesson - steps")
@@ -55,13 +55,12 @@ final class LearningCoachUITests: XCTestCase {
         XCTAssertTrue(app.buttons["learn-caught-2"].waitForExistence(timeout: 5))
         app.buttons["learn-caught-2"].tap()
 
-        XCTAssertTrue(app.descendants(matching: .any)["learn-stars"].waitForExistence(timeout: 5))
-        XCTAssertEqual(app.descendants(matching: .any)["learn-stars"].label, "2 of 3 stars")
+        XCTAssertTrue(app.otherElements.matching(NSPredicate(format: "label == %@", "2 of 3 stars")).firstMatch.waitForExistence(timeout: 5))
         XCTAssertTrue(app.buttons["learn-next"].waitForExistence(timeout: 5))
         attach(app, "Lesson - stars and unlock")
         app.buttons["learn-next"].tap()
         waitForLabel(app.staticTexts["learn-lesson-title"], "One touch. One catch.")
-        app.buttons["learn-close"].tap()
+        app.buttons["Back to lessons"].tap()
         XCTAssertTrue(app.buttons["learn-start"].waitForExistence(timeout: 5))
         waitForLabel(app.staticTexts["learn-stage-title"], "One touch. One catch.")
         XCTAssertEqual(app.buttons["learn-lesson-bounce-catch"].label, "Bounce. Catch. Repeat.. 2 of 3 stars")
@@ -90,8 +89,8 @@ final class LearningCoachUITests: XCTestCase {
         XCTAssertTrue(app.buttons["learn-practice-done"].waitForExistence(timeout: 8))
         app.buttons["learn-practice-done"].tap()
         app.buttons["learn-caught-3"].tap()
-        XCTAssertEqual(app.descendants(matching: .any)["learn-stars"].label, "3 of 3 stars")
-        app.buttons["learn-close"].tap()
+        XCTAssertTrue(app.otherElements.matching(NSPredicate(format: "label == %@", "3 of 3 stars")).firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Back to lessons"].tap()
     }
 
     /// First visit asks for a level; the answer picks the first lesson.
@@ -99,6 +98,8 @@ final class LearningCoachUITests: XCTestCase {
     func testFirstVisitQuestionPlacesThePlayer() {
         let app = launch(level: nil)
         XCTAssertTrue(app.buttons["learn-place-player"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["learn-place-freestyle"].exists)
+        XCTAssertTrue(app.buttons["learn-place-skilled"].label.contains("20 or more"))
         attach(app, "Learn - first visit")
         app.buttons["learn-place-player"].tap()
         waitForLabel(app.staticTexts["learn-stage-title"], "Keep it close.")
@@ -110,18 +111,32 @@ final class LearningCoachUITests: XCTestCase {
         waitForLabel(app.staticTexts["learn-stage-title"], "Take it with you.")
     }
 
-    /// Stuck chips open the mistake next to the fix, then the smaller step.
+    /// Unfinished comparisons stay hidden; the ready other-foot shortcut still works.
     @MainActor
-    func testFixItShowsTheFixAndOpensTheSmallerStep() {
+    func testUnfinishedFixesAreHiddenAndTheReadyShortcutOpens() {
         let app = launch("dark")
         app.swipeUp()
-        XCTAssertTrue(app.buttons["learn-stuck-fix-too-high"].waitForExistence(timeout: 5))
-        app.buttons["learn-stuck-fix-too-high"].tap()
-        XCTAssertTrue(app.buttons["learn-fix-open"].waitForExistence(timeout: 5))
-        attach(app, "Fix it - too high")
-        app.buttons["learn-fix-open"].tap()
-        waitForLabel(app.staticTexts["learn-lesson-title"], "Low touches.", timeout: 8)
-        app.buttons["learn-close"].tap()
+        XCTAssertTrue(app.buttons["learn-stuck-fix-weak-foot"].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["learn-stuck-fix-too-high"].exists)
+        XCTAssertFalse(app.buttons["learn-stuck-fix-runs-away"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["learn-coming"].exists)
+        XCTAssertFalse(app.buttons["learn-level-freestyle"].exists)
+        attach(app, "Learn - ready lessons and actions only")
+        app.buttons["learn-stuck-fix-weak-foot"].tap()
+        waitForLabel(app.staticTexts["learn-lesson-title"], "Meet your other foot.", timeout: 8)
+        XCTAssertFalse(app.buttons["learn-fix"].exists)
+        app.buttons["Back to lessons"].tap()
+    }
+
+    @MainActor
+    func testSavedUnfinishedLevelOpensAPlayableLesson() {
+        let app = launch("dark", level: "freestyle")
+        XCTAssertEqual(app.staticTexts["learn-stage-title"].label, "Take it with you.")
+        XCTAssertEqual(app.buttons["learn-level-menu"].label, "Level Skilled")
+        XCTAssertFalse(app.staticTexts["COMING SOON"].exists)
+        app.buttons["learn-level-menu"].tap()
+        XCTAssertFalse(app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "Freestyle")).firstMatch.exists)
+        attach(app, "Learn - available levels only")
     }
 
     @MainActor

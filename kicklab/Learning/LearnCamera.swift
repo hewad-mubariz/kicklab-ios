@@ -353,6 +353,7 @@ struct LearnTryView: View {
 struct LearnLevelTestView: View {
     let onPlace: (LearnLevel) -> Void
     let onCancel: () -> Void
+    @ObservedObject private var progress = LearnProgress.shared
     @StateObject private var counter = LearnCounter()
     @StateObject private var coach = LearningCoach()
     @AppStorage("juggledude.learn.voice.v1") private var voice = true
@@ -417,13 +418,14 @@ struct LearnLevelTestView: View {
     }
 
     private func outcome(_ best: Int) -> some View {
-        let level = LearnLevel.placement(bestRun: best)
+        let measuredLevel = LearnLevel.placement(bestRun: best)
+        let level = progress.visibleLevel(for: measuredLevel)
         return VStack(alignment: .leading, spacing: 12) {
             Text("BEST IN A ROW · \(best)").font(.system(size: 11, weight: .heavy, design: .monospaced)).tracking(1.5)
                 .foregroundStyle(TrainingHomeStyle.lime)
             Text("Start at \(level.title).").font(TrainingHomeStyle.display(40, relativeTo: .largeTitle))
-            Text(level.who).font(.subheadline).foregroundStyle(.white.opacity(0.7))
-            limeButton("Start at \(level.title)", identifier: "learn-test-place") { onPlace(level) }
+            Text("Build your control, one drill at a time.").font(.subheadline).foregroundStyle(.white.opacity(0.7))
+            limeButton("Start at \(level.title)", identifier: "learn-test-place") { onPlace(measuredLevel) }
             ghostButton("Choose my level myself", identifier: "learn-test-choose") { onCancel() }
         }.accessibilityIdentifier("learn-test-result")
     }
