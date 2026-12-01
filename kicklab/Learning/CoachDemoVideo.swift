@@ -31,7 +31,7 @@ struct CoachDemoMedia: Equatable {
     }
 }
 
-/// A muted, looping coach clip. Reports its playhead to a `CoachClock` for the beat bar.
+/// A muted, looping coach clip. Reports its playhead to a `CoachClock` for the caption and ring.
 struct CoachDemoVideo: UIViewRepresentable {
     let url: URL
     let playing: Bool

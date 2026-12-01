@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// One lesson: Watch the coach with the beats lit in time, Try with me on camera,
-/// get stars, and Fix it when something goes wrong.
+/// One lesson: watch the coach, Try with me on camera, get stars, and Fix it when
+/// something goes wrong. While watching, the screen is the coach, one spoken line, the
+/// lesson title and one button; the details sit behind How it works.
 struct LearnLessonView: View {
     @State var lesson: LearnLesson
     @Environment(\.dismiss) private var dismiss
@@ -14,6 +15,8 @@ struct LearnLessonView: View {
     @State private var side = false
     @State private var step: Step = .watch
     @State private var showsSteps = false
+    /// A fix chosen inside How it works, shown once that sheet has gone.
+    @State private var pendingFix: LearnFix?
     @State private var fix: LearnFix?
     private var readyFix: LearnFix? {
         let fixes = progress.readyFixes.filter { !$0.opensLesson }
@@ -34,16 +37,14 @@ struct LearnLessonView: View {
 
     private var result: LearnTryResult? { if case .result(let result, _) = step { result } else { nil } }
     private var muted: Color { .white.opacity(0.62) }
-    private var positionText: String {
-        let list = progress.lessons(in: lesson.level)
-        let index = (list.firstIndex(of: lesson) ?? 0) + 1
-        return "LESSON \(index) OF \(list.count) · \(lesson.level.title.uppercased())"
-    }
+    /// Watching and practising give the coach most of the screen; counting and results need more room below.
+    private var coachShare: CGFloat { step == .watch || step == .practice ? 0.6 : 0.5 }
 
     var body: some View {
         GeometryReader { proxy in
             VStack(spacing: 0) {
-                stage(top: proxy.safeAreaInsets.top).frame(height: max(300, proxy.size.height * 0.52 + proxy.safeAreaInsets.top))
+                stage(top: proxy.safeAreaInsets.top).frame(height: max(300, proxy.size.height * coachShare + proxy.safeAreaInsets.top))
+                    .animation(.smooth(duration: 0.35), value: coachShare)
                 ScrollView {
                     panel.padding(.horizontal, 20).padding(.top, 18).padding(.bottom, 24)
                         .frame(maxWidth: 560).frame(maxWidth: .infinity)
@@ -63,7 +64,9 @@ struct LearnLessonView: View {
             coach.reset(); step = .watch; playing = true; applyMove()
         }
         .onChange(of: coach.mode) { _, mode in if mode == .reflection, step == .practice { step = .ask } }
-        .sheet(isPresented: $showsSteps) { steps }
+        .sheet(isPresented: $showsSteps, onDismiss: {
+            if let pendingFix { fix = pendingFix; self.pendingFix = nil }
+        }) { steps }
         .sheet(item: $fix) { fix in
             LearnFixSheet(selected: fix) { lesson = $0 }
         }
@@ -96,17 +99,11 @@ struct LearnLessonView: View {
                            clock: clock, showsRing: true)
                 .id(lesson.id)
                 .padding(.top, top + 40)
-            LinearGradient(colors: [.black.opacity(0.55), .clear], startPoint: .top, endPoint: .center)
-                .frame(height: 160).allowsHitTesting(false)
+            LinearGradient(colors: [.black.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom)
+                .frame(height: top + 70).allowsHitTesting(false)
+            // Nothing but the touch ring sits on the coach; his words are under the title.
             VStack(spacing: 12) {
                 toolbar
-                HStack {
-                    if result == nil {
-                        CoachBubble(clock: clock, playing: playing, override: step == .watch ? nil : coach.caption)
-                            .frame(maxWidth: 250, alignment: .leading)
-                    }
-                    Spacer(minLength: 0)
-                }
                 Spacer(minLength: 0)
                 if let result { stars(result.stars) }
             }
@@ -128,31 +125,35 @@ struct LearnLessonView: View {
         (result?.stars ?? 0) > 0 && CoachDemoMedia.localPreview(for: .celebrate) != nil
     }
 
+    /// Back on the left; speed, angle and voice as small plain buttons on the right.
+    /// A view setting that is on turns white; nothing here is lime.
     private var toolbar: some View {
-        HStack {
-            roundButton(systemImage: "arrow.left", label: "Back to lessons", identifier: "learn-close") {
+        HStack(spacing: 8) {
+            roundButton(label: "Back to lessons", identifier: "learn-close") {
                 coach.pause(); dismiss()
-            }
+            } icon: { Image(systemName: "arrow.left") }
             Spacer()
-            Text(positionText).font(.system(size: 10, weight: .heavy, design: .monospaced)).tracking(1.3)
-                .padding(.horizontal, 12).padding(.vertical, 8).background(.black.opacity(0.45), in: .capsule)
-                .accessibilityIdentifier("learn-lesson-position")
-            Spacer()
-            roundButton(systemImage: voice ? "speaker.wave.2.fill" : "speaker.slash", label: voice ? "Mute coach" : "Enable coach voice",
-                        identifier: "learn-voice", highlighted: voice) {
+            roundButton(label: slow ? "Half speed" : "Normal speed", identifier: "learn-speed", selected: slow) {
+                slow.toggle()
+            } icon: { Text("½×").font(.system(size: 15, weight: .bold)) }
+            roundButton(label: side ? "Side view" : "Front view", identifier: "learn-angle", selected: side) {
+                side.toggle()
+            } icon: { Image(systemName: "rotate.3d") }
+            roundButton(label: voice ? "Mute coach" : "Enable coach voice", identifier: "learn-voice") {
                 voice.toggle(); coach.voiceEnabled = voice
                 if voice { coach.say(lesson.cue) }
-            }
+            } icon: { Image(systemName: voice ? "speaker.wave.2.fill" : "speaker.slash.fill") }
         }
     }
 
-    private func roundButton(systemImage: String, label: String, identifier: String, highlighted: Bool = false,
-                             action: @escaping () -> Void) -> some View {
+    private func roundButton(label: String, identifier: String, selected: Bool = false, action: @escaping () -> Void,
+                             @ViewBuilder icon: () -> some View) -> some View {
         Button(action: action) {
-            Image(systemName: systemImage).font(.system(size: 17, weight: .semibold))
-                .frame(width: 44, height: 44)
-                .background(highlighted ? TrainingHomeStyle.lime : Color.black.opacity(0.45), in: .circle)
-                .foregroundStyle(highlighted ? TrainingHomeStyle.buttonInk : .white)
+            icon().font(.system(size: 16, weight: .semibold))
+                .frame(width: 42, height: 42)
+                .background(selected ? Color.white : Color.black.opacity(0.4), in: .circle)
+                .foregroundStyle(selected ? TrainingHomeStyle.buttonInk : .white)
+                .frame(width: 44, height: 44).contentShape(.circle)
         }.buttonStyle(.plain).accessibilityLabel(label).accessibilityIdentifier(identifier)
     }
 
@@ -191,57 +192,39 @@ struct LearnLessonView: View {
     }
 
     private var watch: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 18) {
             VStack(alignment: .leading, spacing: 6) {
-                Text(lesson.title).font(TrainingHomeStyle.display(38, relativeTo: .largeTitle))
+                Text(lesson.title).font(TrainingHomeStyle.display(36, relativeTo: .largeTitle))
                     .accessibilityIdentifier("learn-lesson-title")
-                Text(lesson.summary).font(.subheadline).foregroundStyle(muted)
-            }
-            CoachBeatBar(clock: clock, playing: playing)
-            HStack(spacing: 8) {
-                HStack(spacing: 0) {
-                    segment("Front", selected: !side) { side = false }
-                    segment("Side", selected: side) { side = true }
-                }
-                .padding(3).background(.white.opacity(0.07), in: .capsule)
-                .accessibilityElement(children: .combine)
-                .accessibilityLabel(side ? "Side view" : "Front view")
-                .accessibilityAddTraits(.isButton)
-                .accessibilityIdentifier("learn-angle")
-                .accessibilityAction { side.toggle() }
-                chip(slow ? "½×" : "1×", selected: slow, identifier: "learn-speed", label: slow ? "Half speed" : "Normal speed") { slow.toggle() }
-                chip("Steps", selected: false, identifier: "learn-steps", label: "Steps") { showsSteps = true }
-                Spacer(minLength: 0)
+                CoachCaption(clock: clock, playing: playing)
             }
             primaryButton(lesson.touchesPerTry == nil ? "Practise with me" : "Try with me",
                           icon: lesson.touchesPerTry == nil ? "figure.soccer" : "camera.fill",
-                          detail: lesson.touchesPerTry == nil ? "3 TRIES · YOU COUNT" : "3 TRIES · TOUCHES COUNTED",
                           identifier: "learn-practice") {
                 if lesson.touchesPerTry == nil { startPractice() } else { coach.pause(); trying = true }
             }
-            HStack(spacing: 10) {
-                if let readyFix {
-                    secondary("Something went wrong?", icon: "wrench.adjustable", identifier: "learn-fix") {
-                        fix = readyFix
-                    }
+            Button { showsSteps = true } label: {
+                HStack(spacing: 5) {
+                    Text("How it works")
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold))
                 }
-                if easierLesson != nil {
-                    secondary("Make it easier", icon: "arrow.down.right", identifier: "learn-easier", action: easier)
-                }
-            }
-            Label(lesson.target, systemImage: "scope").font(.footnote.weight(.medium)).foregroundStyle(TrainingHomeStyle.lime)
+                .font(.system(size: 15, weight: .semibold)).foregroundStyle(muted)
+                .frame(maxWidth: .infinity, minHeight: 44).contentShape(.rect)
+            }.buttonStyle(.plain).accessibilityIdentifier("learn-steps")
         }
     }
 
     private var practice: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text(coach.round == 0 ? "GET READY" : "TRY \(coach.round) OF 3")
-                .font(.system(size: 12, weight: .heavy, design: .monospaced)).tracking(1.5).foregroundStyle(TrainingHomeStyle.lime)
+                .font(.system(size: 12, weight: .heavy, design: .monospaced)).tracking(1.5).foregroundStyle(muted)
                 .accessibilityIdentifier("learn-round")
-            Text(lesson.target).font(TrainingHomeStyle.display(32, relativeTo: .title))
-            Text("Practise at your pace with the coach. The camera is off, so you count your own tries.")
-                .font(.subheadline).foregroundStyle(muted)
-            primaryButton("Done", icon: "checkmark", detail: nil, identifier: "learn-practice-done") {
+            Text(coach.caption).font(TrainingHomeStyle.display(32, relativeTo: .title))
+                .fixedSize(horizontal: false, vertical: true)
+                .contentTransition(.opacity).animation(.easeOut(duration: 0.2), value: coach.caption)
+                .accessibilityIdentifier("learn-caption")
+            Text("Camera off. Count your own tries.").font(.subheadline).foregroundStyle(muted)
+            primaryButton("Done", icon: "checkmark", identifier: "learn-practice-done") {
                 coach.finish(); step = .ask
             }
         }
@@ -333,54 +316,57 @@ struct LearnLessonView: View {
         }.frame(maxWidth: .infinity)
     }
 
+    /// Everything the watch screen leaves out: the steps, the goal, how tries are counted,
+    /// and the ways out when it isn't working.
     private var steps: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Text("Three little steps").font(TrainingHomeStyle.display(32, relativeTo: .title)).padding(.top, 24)
+            Text("How it works").font(TrainingHomeStyle.display(32, relativeTo: .title)).padding(.top, 24)
             ForEach(Array(lesson.steps.enumerated()), id: \.offset) { index, text in
                 HStack(alignment: .top, spacing: 12) {
                     Text("\(index + 1)").font(.system(size: 12, weight: .heavy, design: .monospaced))
-                        .frame(width: 28, height: 28).background(TrainingHomeStyle.lime, in: .circle)
-                        .foregroundStyle(TrainingHomeStyle.buttonInk)
+                        .frame(width: 28, height: 28).background(.white.opacity(0.12), in: .circle)
                     Text(text).font(.system(size: 16)).fixedSize(horizontal: false, vertical: true).padding(.top, 4)
                 }
             }
-            Label(lesson.target, systemImage: "scope").font(.subheadline.weight(.semibold)).foregroundStyle(TrainingHomeStyle.lime)
+            VStack(alignment: .leading, spacing: 4) {
+                Label(lesson.target, systemImage: "scope").font(.subheadline.weight(.semibold))
+                Text(lesson.touchesPerTry == nil ? "3 tries. You count them yourself." : "3 tries. The camera counts your touches.")
+                    .font(.footnote).foregroundStyle(muted)
+            }
+            .padding(.top, 4)
+            if readyFix != nil || easierLesson != nil {
+                HStack(spacing: 10) {
+                    if let readyFix {
+                        secondary("Something went wrong?", icon: "wrench.adjustable", identifier: "learn-fix") {
+                            pendingFix = readyFix; showsSteps = false
+                        }
+                    }
+                    if easierLesson != nil {
+                        secondary("Make it easier", icon: "arrow.down.right", identifier: "learn-easier") {
+                            showsSteps = false; easier()
+                        }
+                    }
+                }
+            }
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 22).frame(maxWidth: .infinity, alignment: .leading)
         .background(TrainingHomeStyle.background(.dark)).foregroundStyle(.white)
-        .presentationDetents([.medium]).presentationDragIndicator(.visible)
+        .presentationDetents([.medium, .large]).presentationDragIndicator(.visible)
         .preferredColorScheme(.dark)
         .accessibilityIdentifier("learn-steps-sheet")
     }
 
     // MARK: Controls
 
-    private func segment(_ title: String, selected: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 14, weight: .semibold)).padding(.horizontal, 14).frame(minHeight: 38)
-                .background(selected ? Color.white : .clear, in: .capsule)
-                .foregroundStyle(selected ? TrainingHomeStyle.buttonInk : .white.opacity(0.75))
-        }.buttonStyle(.plain)
-    }
-
-    private func chip(_ title: String, selected: Bool, identifier: String, label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Text(title).font(.system(size: 14, weight: .semibold)).padding(.horizontal, 15).frame(minHeight: 44)
-                .background(selected ? TrainingHomeStyle.lime : .white.opacity(0.07), in: .capsule)
-                .foregroundStyle(selected ? TrainingHomeStyle.buttonInk : .white)
-        }.buttonStyle(.plain).accessibilityLabel(label).accessibilityIdentifier(identifier)
-    }
-
-    private func primaryButton(_ title: String, icon: String, detail: String?, identifier: String, action: @escaping () -> Void) -> some View {
+    /// The one lime thing on the screen.
+    private func primaryButton(_ title: String, icon: String, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             HStack(spacing: 10) {
-                Image(systemName: icon).font(.system(size: 15, weight: .bold))
+                Image(systemName: icon).font(.system(size: 16, weight: .bold))
                 Text(title).font(.system(size: 18, weight: .bold))
-                Spacer()
-                if let detail { Text(detail).font(.system(size: 10, weight: .heavy, design: .monospaced)).opacity(0.6) }
             }
-            .padding(.horizontal, 20).frame(minHeight: 58)
+            .frame(maxWidth: .infinity, minHeight: 58)
             .foregroundStyle(TrainingHomeStyle.buttonInk).background(TrainingHomeStyle.lime, in: .rect(cornerRadius: 18))
         }.buttonStyle(.plain).accessibilityIdentifier(identifier)
     }

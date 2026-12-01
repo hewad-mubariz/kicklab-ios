@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Where the coach's demonstration is in its loop. The stage writes it and the beat bar,
-/// bubble and ring read it every frame, so updating it never redraws the page.
+/// Where the coach's demonstration is in its loop. The stage writes it and the caption
+/// and ring read it every frame, so updating it never redraws the page.
 final class CoachClock {
     private(set) var media: Double = 0
     private(set) var stamp = Date.timeIntervalSinceReferenceDate
@@ -28,7 +28,7 @@ struct CoachBeat: Equatable {
     let time: Double
     /// Index into the sheet's chips.
     let chip: Int
-    /// What the coach's bubble says from this moment.
+    /// What the coach's caption says from this moment.
     let say: String
     /// The ball's centre at this touch in the 600 × 800 front clip.
     var ring: CGPoint?
@@ -38,7 +38,7 @@ struct CoachBeat: Equatable {
 struct CoachBeatSheet: Equatable {
     let duration: Double
     let chips: [String]
-    /// The bubble before the first beat of a loop.
+    /// The caption before the first beat of a loop.
     let opening: String
     let beats: [CoachBeat]
 
@@ -47,7 +47,7 @@ struct CoachBeatSheet: Equatable {
         beats.lastIndex { time >= $0.time - 0.05 && time < $0.time + 0.42 }
     }
 
-    /// The beat the bubble speaks for: the latest one already reached.
+    /// The beat the caption speaks for: the latest one already reached.
     func spokenBeat(at time: Double) -> Int? {
         beats.lastIndex { $0.time <= time + 0.05 }
     }
@@ -144,52 +144,9 @@ extension CoachBeatSheet {
     }
 }
 
-/// DROP · ONE · TWO · CATCH, lit in time with the coach, with a playhead along the loop.
-struct CoachBeatBar: View {
-    let clock: CoachClock
-    let playing: Bool
-
-    var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { context in
-            let time = clock.time(at: context.date)
-            let sheet = clock.sheet
-            let active = sheet?.activeBeat(at: time).map { sheet!.beats[$0].chip }
-            VStack(spacing: 9) {
-                GeometryReader { proxy in
-                    ZStack(alignment: .leading) {
-                        Capsule().fill(.white.opacity(0.12)).frame(height: 3)
-                        if let sheet {
-                            ForEach(Array(sheet.beats.enumerated()), id: \.offset) { _, beat in
-                                Circle().fill(.white.opacity(0.35)).frame(width: 5, height: 5)
-                                    .offset(x: proxy.size.width * beat.time / sheet.duration - 2.5)
-                            }
-                            Capsule().fill(TrainingHomeStyle.lime)
-                                .frame(width: max(3, proxy.size.width * time / sheet.duration), height: 3)
-                        }
-                    }.frame(maxHeight: .infinity)
-                }.frame(height: 8)
-                HStack(spacing: 6) {
-                    ForEach(Array((sheet?.chips ?? []).enumerated()), id: \.offset) { index, chip in
-                        Text(chip)
-                            .font(.system(size: 11, weight: .heavy, design: .monospaced)).tracking(1.2)
-                            .lineLimit(1).minimumScaleFactor(0.7)
-                            .foregroundStyle(active == index ? TrainingHomeStyle.buttonInk : .white.opacity(0.55))
-                            .frame(maxWidth: .infinity, minHeight: 30)
-                            .background(active == index ? TrainingHomeStyle.lime : .white.opacity(0.06), in: .rect(cornerRadius: 9))
-                            .scaleEffect(active == index ? 1.05 : 1)
-                            .animation(.snappy(duration: 0.18), value: active)
-                    }
-                }
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text((clock.sheet?.chips ?? []).joined(separator: ", ")))
-        .accessibilityIdentifier("learn-beats")
-    }
-}
-
-/// The coach's speech bubble: what matters at this moment of the move.
-struct CoachBubble: View {
+/// What the coach says at this moment of the move: one plain line under the lesson title,
+/// so nothing but the ring sits on top of the coach.
+struct CoachCaption: View {
     let clock: CoachClock
     let playing: Bool
     /// Replaces the beat-synced line, e.g. a spoken practice cue.
@@ -198,18 +155,14 @@ struct CoachBubble: View {
     var body: some View {
         TimelineView(.animation(minimumInterval: 1 / 15, paused: !playing || override != nil)) { context in
             let line = override ?? clock.sheet?.say(at: clock.time(at: context.date)) ?? "Watch the coach."
-            VStack(alignment: .leading, spacing: 3) {
-                Text("COACH").font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1.6)
-                    .foregroundStyle(TrainingHomeStyle.buttonInk.opacity(0.6))
-                Text(line).font(.system(size: 15, weight: .semibold)).foregroundStyle(TrainingHomeStyle.buttonInk)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .contentTransition(.opacity)
-                    .animation(.easeOut(duration: 0.2), value: line)
-                    .accessibilityIdentifier("learn-caption")
-            }
-            .padding(.horizontal, 13).padding(.vertical, 10)
-            .background(TrainingHomeStyle.lime, in: .rect(cornerRadii: .init(topLeading: 16, bottomLeading: 4, bottomTrailing: 16, topTrailing: 16)))
-            .shadow(color: .black.opacity(0.25), radius: 10, y: 4)
+            Text(line)
+                .font(.system(size: 19, weight: .semibold))
+                .foregroundStyle(.white.opacity(0.8))
+                .lineLimit(1).minimumScaleFactor(0.7)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentTransition(.opacity)
+                .animation(.easeOut(duration: 0.2), value: line)
+                .accessibilityIdentifier("learn-caption")
         }
     }
 }

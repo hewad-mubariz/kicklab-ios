@@ -9,7 +9,7 @@ struct JugglingCoachStage: View {
     var sideView = false
     var speaking = false
     var showsPhase = true
-    /// Receives the demonstration's playhead for the beat bar.
+    /// Receives the demonstration's playhead for the caption.
     var clock: CoachClock?
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
