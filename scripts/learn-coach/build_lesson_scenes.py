@@ -46,7 +46,13 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
     # shorts visible when the advanced thigh lift exposes the open hem.
     for obj in scene.objects:
         if obj.type == 'MESH' and (group := obj.vertex_groups.get('Skin exposed by sports kit')):
-            group.add([v.index for v in obj.data.vertices if .105 < v.co.z < 1.02], 1, 'REPLACE')
+            if scene.objects.get('Football sock.L') and scene.objects.get('Football sock.R'):
+                # The fitted cuffs top out at 0.443 m in rest space. Retain an
+                # overlap inside the cuff while hiding the calf through knee flexion.
+                group.remove([v.index for v in obj.data.vertices if v.co.z < .425])
+                group.add([v.index for v in obj.data.vertices if .425 <= v.co.z < 1.02], 1, 'REPLACE')
+            else:
+                group.add([v.index for v in obj.data.vertices if .105 < v.co.z < 1.02], 1, 'REPLACE')
     rest = {b.name: b.matrix_local.copy() for b in rig.data.bones}
     rest_q = {n: m.to_quaternion() for n, m in rest.items()}
     parents = {b.name: b.parent.name if b.parent else None for b in rig.data.bones}
@@ -167,6 +173,12 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
         return pelvis
 
     contacts = data['contacts']
+    # sourceTime and the encoded 30 fps clock differ. Align the instantaneous
+    # floor impact to an actual sample, tapering the shift over three frames.
+    floor_time = next((c['time'] for c in contacts if c['kind'] == 'floor'), None)
+    if floor_time is not None:
+        floor_sample = min((f['sourceTime'] for f in data['frames']), key=lambda t: abs(t-floor_time))
+        floor_window = 3 * data['sourceDuration'] / data['frameCount']
     corrected = []
     for contact in contacts:
         body(contact['pose'])
@@ -273,6 +285,12 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
         held = pose['held']
         if catches:
             ball.location, centre, held = catch_performance(pose['sourceTime'])
+            if floor_time is not None:
+                t = pose['sourceTime']
+                distance = abs(t - floor_sample)
+                if distance < floor_window:
+                    aligned = t + (floor_time - floor_sample) * (1 - ease(distance / floor_window))
+                    ball.location = catch_performance(aligned)[0]
         errors = []
         palms = []
         finger_distances = []
@@ -382,6 +400,9 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
                         'finger_distance':min(finger_distances) if finger_distances else None,'wrist_bends':wrist_bends,
                         'joints':{n:list(point(n)) for n in ['hand.L','hand.R','forearm.L','forearm.R','foot.L','foot.R','neck']}})
 
+    if floor_time is not None and catches:
+        lowest_ball = min(s['ball'][2] for s in samples[:data['frameCount']])
+        assert abs(lowest_ball - RADIUS) < .0001, (entry['motion'], 'missed floor contact', lowest_ball)
     max_error = max(s['hand_error'] for s in samples)
     assert max_error < .008, (entry['motion'], 'unreachable wrist', max_error, max(samples, key=lambda s:s['hand_error']))
     seam = max((Vector(samples[0]['joints'][n])-Vector(samples[-1]['joints'][n])).length for n in samples[0]['joints'])
