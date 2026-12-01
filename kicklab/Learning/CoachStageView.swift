@@ -10,6 +10,7 @@ struct CoachStageView: View {
     var clock: CoachClock?
     var thumbnail = false
     var showsRing = false
+    var footCloseUp = false
     @State private var failedURL: URL?
 
     var body: some View {
@@ -22,6 +23,8 @@ struct CoachStageView: View {
                     CoachMoveSketch(motion: motion, playing: playing)
                 } else {
                     JugglingCoachStage(motion: motion, playing: playing, slow: slow, sideView: side, showsPhase: false, clock: clock)
+                        .scaleEffect(footCloseUp ? 2.4 : 1, anchor: UnitPoint(x: 0.42, y: 0.80))
+                        .clipped()
                         .background(CoachStageBackdrop.built)
                 }
             } else {
@@ -43,6 +46,8 @@ struct CoachStageView: View {
                 if showsRing, !side, let clock { CoachTouchRing(clock: clock, playing: playing) }
             }
             .frame(width: width, height: width / 0.75)
+            .scaleEffect(footCloseUp ? 2.4 : 1, anchor: UnitPoint(x: 0.24, y: 0.75))
+            .clipped()
             .mask(LinearGradient(stops: [
                 .init(color: .clear, location: 0), .init(color: .black, location: 0.05),
                 .init(color: .black, location: 0.95), .init(color: .clear, location: 1)

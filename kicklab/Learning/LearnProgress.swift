@@ -8,7 +8,15 @@ struct LearnTryResult: Equatable {
     /// The player counted the tries themselves; the camera didn't.
     var selfReported = false
 
-    var stars: Int { min(3, tries.filter { $0 >= max(1, goal) }.count) }
+    private(set) var confirmedCatches: Int? = nil
+
+    func confirmingCatches(_ count: Int) -> Self {
+        var result = self
+        result.confirmedCatches = max(0, min(count, tries.count, 3))
+        return result
+    }
+
+    var stars: Int { confirmedCatches ?? min(3, tries.filter { $0 >= max(1, goal) }.count) }
     var touches: Int { tries.reduce(0, +) }
     var bestInARow: Int { tries.max() ?? 0 }
 

@@ -338,7 +338,11 @@ struct LearnTryView: View {
 
     private func finish() {
         guard !finished else { return }
-        leave(tries.isEmpty && current == 0 ? nil : result)
+        if lesson.id == "touch-catch" && counter.state == .counting {
+            leave(result)
+        } else {
+            leave(tries.isEmpty && current == 0 ? nil : result)
+        }
     }
 
     private func leave(_ result: LearnTryResult?) {
