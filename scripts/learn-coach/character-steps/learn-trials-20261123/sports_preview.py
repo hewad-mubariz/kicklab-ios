@@ -83,6 +83,15 @@ for p in shirt.data.polygons:
     for suffix in ('.L','.R'):
         b=rig.data.bones['upper_arm'+suffix];axis=(b.tail_local-b.head_local).normalized();cut=b.head_local+(b.tail_local-b.head_local)*.57
         if abs((center-cut).dot(axis))<.012 and abs(center.x)>.23:p.material_index=1
+# Every face along the cut should carry the cuff, including longer faces whose
+# centres fall outside the painted band. Neck and waist edges lie nearer the centre.
+hem = bmesh.new()
+hem.from_mesh(shirt.data)
+for edge in hem.edges:
+    if edge.is_boundary and all(abs(v.co.x) > .20 for v in edge.verts):
+        edge.link_faces[0].material_index = 1
+hem.to_mesh(shirt.data)
+hem.free()
 solid=shirt.modifiers.new('Jersey fabric edge','SOLIDIFY');solid.thickness=.002;solid.offset=0
 
 bm=bmesh.new();bm.from_mesh(shorts.data)

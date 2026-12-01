@@ -21,10 +21,13 @@ struct CoachDemoMedia: Equatable {
 
     static func resolve(for move: CoachMove, in directory: URL) -> Self? {
         for candidate in [move] + [move.fallback].compactMap({ $0 }) {
-            let front = directory.appendingPathComponent("\(candidate.stem)Front.mp4")
-            let side = directory.appendingPathComponent("\(candidate.stem)Side.mp4")
-            if FileManager.default.isReadableFile(atPath: front.path), FileManager.default.isReadableFile(atPath: side.path) {
-                return Self(front: front, side: side, move: candidate)
+            let stems = candidate == .touchCatch ? ["TouchCatchSecondRep", candidate.stem] : [candidate.stem]
+            for stem in stems {
+                let front = directory.appendingPathComponent("\(stem)Front.mp4")
+                let side = directory.appendingPathComponent("\(stem)Side.mp4")
+                if FileManager.default.isReadableFile(atPath: front.path), FileManager.default.isReadableFile(atPath: side.path) {
+                    return Self(front: front, side: side, move: candidate)
+                }
             }
         }
         return nil

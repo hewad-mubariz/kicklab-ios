@@ -63,7 +63,19 @@ struct CoachStageView: View {
 
     private func publish(_ media: CoachDemoMedia) {
         guard let clock else { return }
-        let sheet = CoachBeatSheet.clip(media.move)
+        let sheet: CoachBeatSheet?
+        if media.front.lastPathComponent == "TouchCatchSecondRepFront.mp4" {
+            // The approved take starts at frame 57 of the paired capture (30 fps).
+            let offset = 56.0 / 30
+            sheet = CoachBeatSheet.clip(.touchCatch).map { full in
+                CoachBeatSheet(duration: 57.0 / 30, chips: full.chips, opening: full.opening,
+                               beats: full.beats.filter { $0.time >= offset }.map {
+                    CoachBeat(time: $0.time - offset, chip: $0.chip, say: $0.say, ring: $0.ring)
+                })
+            }
+        } else {
+            sheet = CoachBeatSheet.clip(media.move)
+        }
         clock.sheet = side ? sheet.map { CoachBeatSheet(duration: $0.duration, chips: $0.chips, opening: $0.opening,
                                                          beats: $0.beats.map { CoachBeat(time: $0.time, chip: $0.chip, say: $0.say) }) } : sheet
     }
