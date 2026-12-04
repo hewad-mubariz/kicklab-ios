@@ -19,6 +19,17 @@ final class LearnProgressTests: XCTestCase {
         LearnProgress(defaults: defaults, hasClip: { clips.contains($0) })
     }
 
+    func testCatchCheckKeepsTheCameraCountAndCapsStarsAtCompletedTries() {
+        let measured = LearnTryResult(tries: [2, 1], goal: 1)
+        XCTAssertEqual(measured.confirmingCatches(0).stars, 0)
+        let checked = measured.confirmingCatches(1)
+        XCTAssertEqual(checked.stars, 1)
+        XCTAssertEqual(checked.touches, 3)
+        XCTAssertEqual(checked.bestInARow, 2)
+        XCTAssertFalse(checked.selfReported)
+        XCTAssertEqual(measured.confirmingCatches(3).stars, 2)
+    }
+
     @MainActor
     func testCurriculumCoversEveryLevelWithItsPlannedLessons() {
         let counts = Dictionary(grouping: LearnLesson.all, by: \.level).mapValues(\.count)

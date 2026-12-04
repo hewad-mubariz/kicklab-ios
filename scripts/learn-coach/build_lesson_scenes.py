@@ -46,7 +46,13 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
     # shorts visible when the advanced thigh lift exposes the open hem.
     for obj in scene.objects:
         if obj.type == 'MESH' and (group := obj.vertex_groups.get('Skin exposed by sports kit')):
-            group.add([v.index for v in obj.data.vertices if .105 < v.co.z < 1.02], 1, 'REPLACE')
+            if scene.objects.get('Football sock.L') and scene.objects.get('Football sock.R'):
+                # The fitted cuffs top out at 0.443 m in rest space. Retain an
+                # overlap inside the cuff while hiding the calf through knee flexion.
+                group.remove([v.index for v in obj.data.vertices if v.co.z < .425])
+                group.add([v.index for v in obj.data.vertices if .425 <= v.co.z < 1.02], 1, 'REPLACE')
+            else:
+                group.add([v.index for v in obj.data.vertices if .105 < v.co.z < 1.02], 1, 'REPLACE')
     rest = {b.name: b.matrix_local.copy() for b in rig.data.bones}
     rest_q = {n: m.to_quaternion() for n, m in rest.items()}
     parents = {b.name: b.parent.name if b.parent else None for b in rig.data.bones}
@@ -135,6 +141,8 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
         basis = Matrix((finger.cross(toward), finger, toward)).transposed()
         return (basis @ hand_axes[suffix][0].transposed()).to_quaternion()
 
+    forefoot_drill = entry['motion'] in ('closeControl', 'otherFoot')
+
     def body(pose):
         for name in bases: bases[name] = Matrix.Identity(4)
         refresh_all()
@@ -159,7 +167,18 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
             foot = Vector(pose[key]['foot'])
             if entry['motion'] == 'closeControl': foot.x *= .8
             foot.z -= .0187
-            solve('thigh'+suffix, 'shin'+suffix, 'foot'+suffix, foot, Vector((sign*.08, -1, 0)))
+            knee_out = .08
+            if forefoot_drill:
+                # The ankle reaches the ball near the top of its swing, then
+                # retracts while the ball rises. Wrap through the loop seam.
+                count = data['frameCount']
+                i = round(pose['sourceTime'] * count / data['sourceDuration'])
+                lead = round(.1 * count / data['sourceDuration'])
+                swing = data['frames'][(i + lead) % count][key]['foot']
+                foot.y = 1.5 * swing[1]
+                foot.z = .0863 + .55 * (swing[2] - .105)
+                knee_out += .36 * min(1., max(0., -swing[1] / .16))
+            solve('thigh'+suffix, 'shin'+suffix, 'foot'+suffix, foot, Vector((sign*knee_out, -1, 0)))
             pitch = pose[key]['pitch']
             delta = Quaternion((1, 0, 0), pitch) @ Quaternion((0, 0, 1), shoe_points[suffix][1])
             set_rotation('foot'+suffix, delta @ rest_q['foot'+suffix])
@@ -167,6 +186,12 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
         return pelvis
 
     contacts = data['contacts']
+    # sourceTime and the encoded 30 fps clock differ. Align the instantaneous
+    # floor impact to an actual sample, tapering the shift over three frames.
+    floor_time = next((c['time'] for c in contacts if c['kind'] == 'floor'), None)
+    if floor_time is not None:
+        floor_sample = min((f['sourceTime'] for f in data['frames']), key=lambda t: abs(t-floor_time))
+        floor_window = 3 * data['sourceDuration'] / data['frameCount']
     corrected = []
     for contact in contacts:
         body(contact['pose'])
@@ -178,6 +203,20 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
             direction = (knee-hip).normalized()
             normal = (Vector((0,0,1)) - direction*direction.z).normalized()
             p = hip*.35 + knee*.65 + normal*.185
+        elif forefoot_drill:
+            # Put the sphere on the fitted boot upper at the forefoot. The
+            # top of the upper slopes, so include the curvature of the ball.
+            foot_name = 'foot'+suffix
+            boot = scene.objects['Football boot upper'+suffix]
+            transform = poses[foot_name] @ rest[foot_name].inverted() @ boot.matrix_world
+            p = point(foot_name) + Vector((0, -.165, 0))
+            heights = []
+            for vertex in boot.data.vertices:
+                v = transform @ vertex.co
+                horizontal_sq = (v.x-p.x)**2 + (v.y-p.y)**2
+                if horizontal_sq <= RADIUS**2:
+                    heights.append(v.z + math.sqrt(RADIUS**2 - horizontal_sq))
+            p.z = max(heights)
         else:
             p = poses['foot'+suffix] @ shoe_points[suffix][0]
             normal = Quaternion((1,0,0), contact['pose']['positive' if suffix == '.L' else 'negative']['pitch']) @ Vector((0,0,1))
@@ -273,6 +312,12 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
         held = pose['held']
         if catches:
             ball.location, centre, held = catch_performance(pose['sourceTime'])
+            if floor_time is not None:
+                t = pose['sourceTime']
+                distance = abs(t - floor_sample)
+                if distance < floor_window:
+                    aligned = t + (floor_time - floor_sample) * (1 - ease(distance / floor_window))
+                    ball.location = catch_performance(aligned)[0]
         errors = []
         palms = []
         finger_distances = []
@@ -382,6 +427,9 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
                         'finger_distance':min(finger_distances) if finger_distances else None,'wrist_bends':wrist_bends,
                         'joints':{n:list(point(n)) for n in ['hand.L','hand.R','forearm.L','forearm.R','foot.L','foot.R','neck']}})
 
+    if floor_time is not None and catches:
+        lowest_ball = min(s['ball'][2] for s in samples[:data['frameCount']])
+        assert abs(lowest_ball - RADIUS) < .0001, (entry['motion'], 'missed floor contact', lowest_ball)
     max_error = max(s['hand_error'] for s in samples)
     assert max_error < .008, (entry['motion'], 'unreachable wrist', max_error, max(samples, key=lambda s:s['hand_error']))
     seam = max((Vector(samples[0]['joints'][n])-Vector(samples[-1]['joints'][n])).length for n in samples[0]['joints'])
@@ -405,6 +453,18 @@ for entry in json.loads((OUT / 'choreography/manifest.json').read_text()):
         assert error < .0002, (entry['motion'], 'baked pose mismatch', error)
     for o, hidden in visibility:
         o.hide_viewport = hidden
+    if forefoot_drill:
+        # Check the posed render surfaces at every exported frame. The ball can
+        # hit the boot, but the leg and its clothing must always clear it.
+        for frame in range(1, data['frameCount'] + 1):
+            scene.frame_set(frame)
+            depsgraph = bpy.context.evaluated_depsgraph_get()
+            centre = ball.evaluated_get(depsgraph).matrix_world.translation
+            for name in ('HG_Body', 'Custom football shorts', 'Football sock.L', 'Football sock.R'):
+                mesh = scene.objects[name].evaluated_get(depsgraph)
+                world = mesh.matrix_world
+                hit, nearest, _, _ = mesh.closest_point_on_mesh(world.inverted() @ centre)
+                assert hit and (world @ nearest - centre).length >= RADIUS, (entry['motion'], frame, name)
     scene.frame_start=1; scene.frame_end=data['frameCount']; scene.render.fps=data['fps']
     scene.render.resolution_x=600; scene.render.resolution_y=800; scene.render.resolution_percentage=100
     scene.render.engine='BLENDER_EEVEE_NEXT'; scene.eevee.taa_render_samples=24

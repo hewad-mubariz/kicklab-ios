@@ -77,9 +77,10 @@ final class LearningCoachUITests: XCTestCase {
         app.buttons["learn-start"].tap()
         XCTAssertTrue(app.buttons["learn-practice"].waitForExistence(timeout: 8))
         app.buttons["learn-practice"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["learn-try-screen"].waitForExistence(timeout: 8))
+        // The camera permission prompt can appear before the try screen does, so answer it first.
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        let fallback = app.buttons["learn-try-no-camera"]
+        // Buttons on the try screen take the screen's identifier, so this one is found by its label.
+        let fallback = app.buttons["Practise without the camera"]
         let deadline = Date().addingTimeInterval(20)
         while !fallback.exists, Date() < deadline {
             for title in ["Allow", "OK", "Don’t Allow", "Don't Allow"] where springboard.alerts.buttons[title].exists {
@@ -87,6 +88,7 @@ final class LearningCoachUITests: XCTestCase {
             }
             _ = fallback.waitForExistence(timeout: 1)
         }
+        XCTAssertTrue(app.descendants(matching: .any)["learn-try-screen"].exists)
         attach(app, "Try with me - no camera")
         fallback.tap()
         XCTAssertTrue(app.buttons["learn-practice-done"].waitForExistence(timeout: 8))

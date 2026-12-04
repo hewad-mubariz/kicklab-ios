@@ -242,7 +242,9 @@ struct LearnTryView: View {
         .accessibilityIdentifier("learn-try-screen")
         .onAppear { coach.voiceEnabled = voice; counter.start() }
         .onDisappear { counter.stop(); coach.pause() }
-        .onChange(of: scenePhase) { _, phase in if phase != .active { leave(tries.isEmpty ? nil : result) } }
+        // Only leaving the app ends the try. The camera permission prompt, Control Centre and
+        // notifications only make the app inactive and must not close the try screen behind them.
+        .onChange(of: scenePhase) { _, phase in if phase == .background { leave(tries.isEmpty ? nil : result) } }
         .onChange(of: counter.state) { _, state in if state == .stopped, !finished { leave(tries.isEmpty && current == 0 ? nil : result) } }
         .onReceive(tick) { _ in checkTryEnded() }
     }
@@ -338,7 +340,11 @@ struct LearnTryView: View {
 
     private func finish() {
         guard !finished else { return }
-        leave(tries.isEmpty && current == 0 ? nil : result)
+        if lesson.id == "touch-catch" && counter.state == .counting {
+            leave(result)
+        } else {
+            leave(tries.isEmpty && current == 0 ? nil : result)
+        }
     }
 
     private func leave(_ result: LearnTryResult?) {

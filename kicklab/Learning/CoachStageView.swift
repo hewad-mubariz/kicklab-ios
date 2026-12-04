@@ -10,6 +10,7 @@ struct CoachStageView: View {
     var clock: CoachClock?
     var thumbnail = false
     var showsRing = false
+    var footCloseUp = false
     @State private var failedURL: URL?
 
     var body: some View {
@@ -22,6 +23,8 @@ struct CoachStageView: View {
                     CoachMoveSketch(motion: motion, playing: playing)
                 } else {
                     JugglingCoachStage(motion: motion, playing: playing, slow: slow, sideView: side, showsPhase: false, clock: clock)
+                        .scaleEffect(footCloseUp ? 2.4 : 1, anchor: UnitPoint(x: 0.42, y: 0.80))
+                        .clipped()
                         .background(CoachStageBackdrop.built)
                 }
             } else {
@@ -43,6 +46,8 @@ struct CoachStageView: View {
                 if showsRing, !side, let clock { CoachTouchRing(clock: clock, playing: playing) }
             }
             .frame(width: width, height: width / 0.75)
+            .scaleEffect(footCloseUp ? 2.4 : 1, anchor: UnitPoint(x: 0.24, y: 0.75))
+            .clipped()
             .mask(LinearGradient(stops: [
                 .init(color: .clear, location: 0), .init(color: .black, location: 0.05),
                 .init(color: .black, location: 0.95), .init(color: .clear, location: 1)
@@ -58,7 +63,19 @@ struct CoachStageView: View {
 
     private func publish(_ media: CoachDemoMedia) {
         guard let clock else { return }
-        let sheet = CoachBeatSheet.clip(media.move)
+        let sheet: CoachBeatSheet?
+        if media.front.lastPathComponent == "TouchCatchSecondRepFront.mp4" {
+            // The approved take starts at frame 57 of the paired capture (30 fps).
+            let offset = 56.0 / 30
+            sheet = CoachBeatSheet.clip(.touchCatch).map { full in
+                CoachBeatSheet(duration: 57.0 / 30, chips: full.chips, opening: full.opening,
+                               beats: full.beats.filter { $0.time >= offset }.map {
+                    CoachBeat(time: $0.time - offset, chip: $0.chip, say: $0.say, ring: $0.ring)
+                })
+            }
+        } else {
+            sheet = CoachBeatSheet.clip(media.move)
+        }
         clock.sheet = side ? sheet.map { CoachBeatSheet(duration: $0.duration, chips: $0.chips, opening: $0.opening,
                                                          beats: $0.beats.map { CoachBeat(time: $0.time, chip: $0.chip, say: $0.say) }) } : sheet
     }

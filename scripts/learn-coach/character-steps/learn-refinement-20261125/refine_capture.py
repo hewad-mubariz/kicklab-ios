@@ -180,6 +180,22 @@ for f in range(1,157):
             sharing=(hand_q@Vector((0,1,0))).rotation_difference(d)@hand_q
             rotate('forearm'+suffix,poses['forearm'+suffix].to_quaternion().slerp(sharing,.70*max(grip,relax)))
             rotate('hand'+suffix,hand_q)
+            if suffix == '.R' and grip > 0:
+                # Swivel the elbow around the shoulder-to-wrist line to clear the jersey.
+                # This keeps the hand on the ball through the hold and receive.
+                shoulder = point('upper_arm.R')
+                elbow = point('forearm.R')
+                axis = (point('hand.R') - shoulder).normalized()
+                outward = (shoulder - point('upper_arm.L')).normalized()
+                radius = elbow - shoulder
+                bend = (radius - axis * radius.dot(axis)).normalized()
+                lateral = (outward - axis * outward.dot(axis)).normalized()
+                angle = math.atan2(bend.cross(lateral).dot(axis), bend.dot(lateral))
+                clearance = (elbow - point('spine.003')).dot(outward)
+                strength = ease((.245 - clearance) / .095) * grip
+                swivel = Quaternion(axis, max(-.66, min(.66, angle)) * strength)
+                rotate('upper_arm.R', swivel @ poses['upper_arm.R'].to_quaternion())
+                rotate('hand.R', hand_q)
             wrist_bends.append(math.degrees(d.angle(poses['hand'+suffix].to_quaternion()@Vector((0,1,0)))))
         for stem in ['f_index','f_middle','f_ring','f_pinky','thumb']:
             for j in [1,2,3]:
