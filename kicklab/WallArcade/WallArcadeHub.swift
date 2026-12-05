@@ -227,13 +227,9 @@ struct WallArcadeHub: View {
             guide = true
         } label: {
             VStack(alignment: .leading, spacing: 0) {
-                Color.clear
+                WallSetupIllustration(step: .connect, enabled: visible && !guide && !history)
                     .aspectRatio(verticalSize == .compact ? 4.8 : 2.35, contentMode: .fit)
-                    .overlay(alignment: verticalSize == .compact ? .center : .top) {
-                        Image("home-wall-arcade").resizable().scaledToFill()
-                    }
                     .clipped()
-                    .accessibilityHidden(true)
                 HStack(spacing: 12) {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(model.hasReusableSetup ? "Check your setup" : "Set up your wall")

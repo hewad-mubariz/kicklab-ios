@@ -291,7 +291,20 @@ final class NativeTabsUITests: XCTestCase {
             XCTAssertTrue(app.buttons["arcade-guide-close"].waitForExistence(timeout: 5))
             XCTAssertGreaterThan(app.frame.height, app.frame.width, "Opening setup should preserve portrait.")
             attach(app, "Wall Game - \(language) setup")
-            app.buttons["arcade-guide-close"].tap()
+            XCTAssertFalse(app.buttons["arcade-open-delay-test"].exists)
+            app.buttons["arcade-setup-next"].tap()
+            XCTAssertTrue(app.buttons["arcade-setup-step-1"].isSelected)
+            XCTAssertTrue(app.buttons["arcade-view-camera"].exists)
+            if language == "en" {
+                attach(app, "Wall Game - frame the wall")
+                app.buttons["arcade-view-camera"].tap()
+                XCTAssertTrue(app.buttons["arcade-hide-camera"].waitForExistence(timeout: 5))
+                app.buttons["arcade-hide-camera"].tap()
+            }
+            app.buttons["arcade-setup-next"].tap()
+            XCTAssertTrue(app.buttons["arcade-setup-step-2"].isSelected)
+            if language == "en" { attach(app, "Wall Game - ball hold") }
+            app.buttons["arcade-setup-next"].tap()
             XCTAssertTrue(app.mainTab("wallGame").isSelected)
             app.mainTab("learn").tap()
             XCTAssertTrue(app.mainTab("learn").isSelected)
