@@ -31,7 +31,7 @@ struct LearnFix: Identifiable, Equatable {
         .init(id: "fix-late", question: "I'm always too late", chip: "Always late", wrong: "Stiff legs, flat feet", right: "Soft knees, on your toes",
               mistake: .readyStance, mistakeSymbol: "figure.stand", fix: .readyStance, fixSide: false, fixSymbol: "figure.run",
               why: "Straight legs and flat feet make you late for the next touch. Stay light and bounce a little on your toes.",
-              lessonID: "bounce-touch-catch"),
+              lessonID: "touch-catch"),
         .init(id: "fix-weak-foot", question: "My other foot is weak", chip: "Weak foot", wrong: "", right: "",
               mistake: .otherFootCatch, mistakeSymbol: "", fix: .otherFootCatch, fixSide: false, fixSymbol: "",
               why: "", lessonID: "other-foot-catch", opensLesson: true)

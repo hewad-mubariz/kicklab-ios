@@ -91,23 +91,23 @@ struct LearnLessonView: View {
         .sheet(item: $fix) { fix in
             LearnFixSheet(selected: fix) { lesson = $0 }
         }
-        .fullScreenCover(isPresented: $trying) {
-            LearnTryView(lesson: lesson) { result in
-                trying = false
-                if let result {
-                    if isFirstTouch && result.touches > 0 {
-                        step = .ask(result)
-                        coach.say("Did the ball come back to your hands?")
-                    } else { finish(result) }
-                }
-            } onNoCamera: {
-                trying = false
-                startPractice()
-            } onEasier: {
-                trying = false
-                easier()
+        .fullScreenCover(isPresented: $trying) { cameraTry }
+    }
+
+    private var cameraTry: some View {
+        let onEasier: (() -> Void)? = easierLesson == nil ? nil : { easier() }
+        return LearnTryView(lesson: lesson, onEasier: onEasier, onFinish: { result in
+            trying = false
+            if let result {
+                if isFirstTouch && result.touches > 0 {
+                    step = .ask(result)
+                    coach.say("Did the ball come back to your hands?")
+                } else { finish(result) }
             }
-        }
+        }, onNoCamera: {
+            trying = false
+            startPractice()
+        })
     }
 
     private func applyMove() {

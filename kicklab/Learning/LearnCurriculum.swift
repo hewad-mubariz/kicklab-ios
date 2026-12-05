@@ -114,30 +114,18 @@ struct LearnLesson: Identifiable, Equatable {
     var motion: CoachMotion? { move.motion }
     var touchesPerTry: Int? { if case .camera(let touches) = check { touches } else { nil } }
 
-    static func lesson(_ id: String) -> LearnLesson { all.first { $0.id == id } ?? all[2] }
+    static func lesson(_ id: String) -> LearnLesson { all.first { $0.id == id } ?? starter[0] }
     static func lessons(in level: LearnLevel) -> [LearnLesson] { all.filter { $0.level == level } }
 
     static let all: [LearnLesson] = starter + builder + player + skilled + freestyle + fixes
 
     private static let starter: [LearnLesson] = [
-        .init(id: "bounce-catch", level: .starter, title: "Bounce. Catch. Repeat.",
-              summary: "Find the ball's rhythm before adding a touch.", move: .bounceCatch,
-              target: "Try 3 relaxed bounce-and-catches", cue: "Let it bounce. Bring it back to you.",
-              steps: ["Hold the ball in front of you.", "Drop it onto a firm, level surface.", "Let it rise, then catch it comfortably."],
-              practiceCues: ["Drop the ball and let it bounce. Then catch it.", "Again, at your own pace. Keep the ball close.", "One more try. Catch it, reset, and relax."],
-              easierID: "bounce-catch", check: .selfCheck),
-        .init(id: "bounce-touch-catch", level: .starter, title: "Bounce, touch, catch.",
-              summary: "One bounce gives you time for one touch.", move: .bounceTouchCatch,
-              target: "Try 3 bounces with a soft touch, then catch", cue: "Let it bounce. Then a soft touch.",
-              steps: ["Drop the ball and let it bounce once.", "As it comes down again, lift it with your laces.", "Catch it, then start again."],
-              practiceCues: ["Drop it, let it bounce, then one soft touch.", "No rush. The bounce gives you time.", "One more. Bounce, touch, catch."],
-              easierID: "bounce-catch", check: .camera(touches: 1)),
         .init(id: "touch-catch", level: .starter, title: "One touch. One catch.",
               summary: "Your first little keepy-uppy starts here.", move: .touchCatch,
               target: "Try 3 single touches, catching each one", cue: "A gentle touch. Then catch and reset.",
               steps: ["Hold the ball just in front of your kicking foot.", "Drop it and gently lift it with your laces.", "Catch the ball. That completes the repetition."],
               practiceCues: ["Let's try one. Drop, a gentle touch, and catch.", "Keep it close. Aim to lift the ball back toward your hands.", "One more, when you're ready. A touch, a catch, and reset."],
-              easierID: "bounce-catch", check: .camera(touches: 1)),
+              easierID: "touch-catch", check: .camera(touches: 1)),
         .init(id: "find-laces", level: .starter, title: "Find your laces.",
               summary: "A slow, close look at where the ball meets your foot.", move: .lacesSlow,
               target: "Try 3 touches on the flat top of your foot", cue: "Toes up. Laces flat to the sky.",
@@ -155,10 +143,16 @@ struct LearnLesson: Identifiable, Equatable {
               target: "Try 3 thigh touches, catching each one", cue: "Thigh flat. A soft pop.",
               steps: ["Hold the ball above one thigh.", "Lift your knee so your thigh is flat, and drop the ball onto it.", "Let it pop up softly, then catch."],
               practiceCues: ["Drop it onto a flat thigh. Then catch.", "Use the middle of your thigh, away from the knee.", "One more. A soft pop, then catch."],
-              easierID: "bounce-catch", check: .camera(touches: 1))
+              easierID: "touch-catch", check: .camera(touches: 1))
     ]
 
     private static let builder: [LearnLesson] = [
+        .init(id: "bounce-touch-catch", level: .builder, title: "Bounce, touch, catch.",
+              summary: "One bounce gives you time for one touch.", move: .bounceTouchCatch,
+              target: "Try 3 bounces with a soft touch, then catch", cue: "Let it bounce. Then a soft touch.",
+              steps: ["Drop the ball and let it bounce once.", "As it comes down again, lift it with your laces.", "Catch it, then start again."],
+              practiceCues: ["Drop it, let it bounce, then one soft touch.", "No rush. The bounce gives you time.", "One more. Bounce, touch, catch."],
+              easierID: "touch-catch", check: .camera(touches: 1)),
         .init(id: "two-touch", level: .builder, title: "Make it two.",
               summary: "Connect two touches before your catch.", move: .twoTouchCatch,
               target: "Try 3 sets of two touches and a catch", cue: "One. Two. Catch. You set the pace.",
@@ -239,7 +233,7 @@ struct LearnLesson: Identifiable, Equatable {
               target: "Try 3 headers, catching each one", cue: "Eyes open. Forehead, not the top of your head.",
               steps: ["Throw the ball up gently from your chest.", "Meet it with your forehead and keep your eyes on it.", "Catch it as it comes down."],
               practiceCues: ["A small throw, a header, a catch.", "Use your forehead. Keep your eyes open.", "One more. Soft header, then catch."],
-              easierID: "bounce-catch", check: .selfCheck)
+              easierID: "touch-catch", check: .selfCheck)
     ]
 
     private static let skilled: [LearnLesson] = [
@@ -329,7 +323,7 @@ struct LearnLesson: Identifiable, Equatable {
         .init(id: "fix-too-high", level: .fix, title: "It goes too high.", summary: "Hard kick next to a soft lift.",
               move: .mistakeHigh, target: "", cue: "", steps: [], practiceCues: [], easierID: "low-touches", check: .selfCheck),
         .init(id: "fix-late", level: .fix, title: "I'm always too late.", summary: "Stiff legs next to soft knees.",
-              move: .readyStance, target: "", cue: "", steps: [], practiceCues: [], easierID: "bounce-touch-catch", check: .selfCheck),
+              move: .readyStance, target: "", cue: "", steps: [], practiceCues: [], easierID: "touch-catch", check: .selfCheck),
         .init(id: "fix-weak-foot", level: .fix, title: "My other foot is weak.", summary: "Straight to the other-foot lessons.",
               move: .otherFootCatch, target: "", cue: "", steps: [], practiceCues: [], easierID: "other-foot-catch", check: .selfCheck)
     ]

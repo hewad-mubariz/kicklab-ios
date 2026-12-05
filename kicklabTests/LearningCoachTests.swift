@@ -162,7 +162,7 @@ final class LearningCoachTests: XCTestCase {
     func testEasierRoutesResolveAndBothFeetAreDemonstrated() {
         let ids = Set(LearnLesson.all.map(\.id))
         XCTAssertEqual(ids.count, LearnLesson.all.count)
-        XCTAssertEqual(LearnLesson.all.count, 36)
+        XCTAssertEqual(LearnLesson.all.count, 35)
         for lesson in LearnLesson.all { XCTAssertTrue(ids.contains(lesson.easierID), lesson.id) }
         XCTAssertEqual(CoachChoreography(.otherFootCatch).contacts.first?.side, .left)
         XCTAssertEqual(CoachChoreography(.alternatingCatch).contacts.map(\.side), [.right, .left])

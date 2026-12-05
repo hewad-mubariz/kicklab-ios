@@ -104,6 +104,10 @@ final class LearnProgress: ObservableObject {
     func isUnlocked(_ lesson: LearnLesson) -> Bool {
         guard isReady(lesson) else { return false }
         if lesson.level == .fix { return true }
+        // The two-touch drill was already open to everyone in Builder.
+        if lesson.move == .twoTouchCatch { return true }
+        // Keep the laces lesson open for players who reached it through the old Starter sequence.
+        if lesson.move == .lacesSlow && (stars["bounce-touch-catch"] ?? 0) > 0 { return true }
         let list = lessons(in: lesson.level)
         guard let index = list.firstIndex(of: lesson) else { return false }
         return index == 0 || stars(for: lesson) > 0 || stars(for: list[index - 1]) > 0

@@ -63,7 +63,7 @@ struct JugglingCoachStage: View {
     }
 }
 
-private struct CoachSceneSurface: UIViewRepresentable {
+struct CoachSceneSurface: UIViewRepresentable {
     let pose: CoachPose
     let time: Double
     let sideView: Bool

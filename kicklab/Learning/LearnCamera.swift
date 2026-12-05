@@ -214,10 +214,10 @@ private func ghostButton(_ title: String, identifier: String, action: @escaping 
 /// Try with me: three tries, counted by the camera. A try ends when the ball has been still for a moment.
 struct LearnTryView: View {
     let lesson: LearnLesson
+    let onEasier: (() -> Void)?
     /// `nil` when the player left without finishing a try.
     let onFinish: (LearnTryResult?) -> Void
     let onNoCamera: () -> Void
-    let onEasier: () -> Void
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var counter = LearnCounter()
     @StateObject private var coach = LearningCoach()
@@ -287,10 +287,12 @@ struct LearnTryView: View {
                 }
             }
             HStack(spacing: 10) {
-                Button { leave(nil); onEasier() } label: {
-                    Text("Make it easier").font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 50)
-                        .background(.white.opacity(0.1), in: .rect(cornerRadius: 16))
-                }.buttonStyle(.plain).accessibilityIdentifier("learn-try-easier")
+                if let onEasier {
+                    Button { leave(nil); onEasier() } label: {
+                        Text("Make it easier").font(.system(size: 15, weight: .semibold)).frame(maxWidth: .infinity, minHeight: 50)
+                            .background(.white.opacity(0.1), in: .rect(cornerRadius: 16))
+                    }.buttonStyle(.plain).accessibilityIdentifier("learn-try-easier")
+                }
                 Button { finish() } label: {
                     Text("Done").font(.system(size: 16, weight: .bold)).frame(maxWidth: .infinity, minHeight: 50)
                         .foregroundStyle(TrainingHomeStyle.buttonInk).background(TrainingHomeStyle.lime, in: .rect(cornerRadius: 16))

@@ -98,13 +98,22 @@ struct LearnHubView: View {
 
     // MARK: Hero
 
+    @ViewBuilder
+    private func cover(for lesson: LearnLesson, playing: Bool, thumbnail: Bool = false) -> some View {
+        if lesson.move == .touchCatch {
+            CoachTouchCover()
+        } else {
+            CoachStageView(move: lesson.move, playing: playing, slow: !thumbnail && lesson.move.opensSideSlow,
+                           side: !thumbnail && lesson.move.opensSideSlow, thumbnail: thumbnail)
+        }
+    }
+
     private func hero(top: CGFloat) -> some View {
         VStack(spacing: 0) {
             ZStack(alignment: .top) {
                 Group {
                     if let lesson = stageLesson {
-                        CoachStageView(move: lesson.move, playing: visible && heroOnScreen && !coachIsBusy,
-                                       slow: lesson.move.opensSideSlow, side: lesson.move.opensSideSlow)
+                        cover(for: lesson, playing: visible && heroOnScreen && !coachIsBusy)
                             .id(lesson.id)
                             .transition(.opacity)
                     } else {
@@ -254,9 +263,8 @@ struct LearnHubView: View {
         } label: {
             VStack(alignment: .leading, spacing: 8) {
                 ZStack(alignment: .topLeading) {
-                    CoachStageView(move: lesson.move,
-                                   playing: visible && shelfOnScreen && !coachIsBusy && cardsOnScreen.contains(lesson.id),
-                                   thumbnail: true)
+                    cover(for: lesson, playing: visible && shelfOnScreen && !coachIsBusy && cardsOnScreen.contains(lesson.id),
+                          thumbnail: true)
                     if !unlocked {
                         Color.black.opacity(0.5)
                         Image(systemName: "lock.fill").font(.system(size: 22, weight: .bold)).foregroundStyle(.white.opacity(0.85))
@@ -381,7 +389,7 @@ struct LearnPlacementView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 12) {
                 HStack(alignment: .bottom, spacing: 12) {
-                    CoachStageView(move: .bounceCatch, playing: !testing, thumbnail: true)
+                    CoachTouchCover()
                         .frame(width: 82, height: 106).clipShape(.rect(cornerRadius: 18))
                     Text("How many keepy-ups can you do right now?")
                         .font(.system(size: 18, weight: .bold)).foregroundStyle(TrainingHomeStyle.buttonInk)

@@ -1,3 +1,4 @@
+import AVFoundation
 import SwiftUI
 
 /// The coach performing a move: its captured clip when one is installed, otherwise the
@@ -48,10 +49,7 @@ struct CoachStageView: View {
             .frame(width: width, height: width / 0.75)
             .scaleEffect(footCloseUp ? 2.4 : 1, anchor: UnitPoint(x: 0.24, y: 0.75))
             .clipped()
-            .mask(LinearGradient(stops: [
-                .init(color: .clear, location: 0), .init(color: .black, location: 0.05),
-                .init(color: .black, location: 0.95), .init(color: .clear, location: 1)
-            ], startPoint: .leading, endPoint: .trailing))
+            .mask(CoachStageBackdrop.clipEdges)
             .position(x: proxy.size.width / 2, y: proxy.size.height - width / 0.75 / 2)
         }
         .background(CoachStageBackdrop.studio)
@@ -63,25 +61,81 @@ struct CoachStageView: View {
 
     private func publish(_ media: CoachDemoMedia) {
         guard let clock else { return }
-        let sheet: CoachBeatSheet?
-        if media.front.lastPathComponent == "TouchCatchSecondRepFront.mp4" {
-            // The approved take starts at frame 57 of the paired capture (30 fps).
-            let offset = 56.0 / 30
-            sheet = CoachBeatSheet.clip(.touchCatch).map { full in
-                CoachBeatSheet(duration: 57.0 / 30, chips: full.chips, opening: full.opening,
-                               beats: full.beats.filter { $0.time >= offset }.map {
-                    CoachBeat(time: $0.time - offset, chip: $0.chip, say: $0.say, ring: $0.ring)
-                })
-            }
-        } else {
-            sheet = CoachBeatSheet.clip(media.move)
-        }
+        let sheet = media.beatSheet
         clock.sheet = side ? sheet.map { CoachBeatSheet(duration: $0.duration, chips: $0.chips, opening: $0.opening,
                                                          beats: $0.beats.map { CoachBeat(time: $0.time, chip: $0.chip, say: $0.say) }) } : sheet
     }
 }
 
+extension CoachDemoMedia {
+    var beatSheet: CoachBeatSheet? {
+        if front.lastPathComponent == "TouchCatchSecondRepFront.mp4" {
+            // The approved take starts at frame 57 of the paired capture (30 fps).
+            let offset = 56.0 / 30
+            return CoachBeatSheet.clip(.touchCatch).map { full in
+                CoachBeatSheet(duration: 57.0 / 30, chips: full.chips, opening: full.opening,
+                               beats: full.beats.filter { $0.time >= offset }.map {
+                    CoachBeat(time: $0.time - offset, chip: $0.chip, say: $0.say, ring: $0.ring)
+                })
+            }
+        }
+        return CoachBeatSheet.clip(move)
+    }
+}
+
+/// A still from the touch beat keeps both hands clear of the ball on the Learn cover.
+struct CoachTouchCover: View {
+    @State private var still: CGImage?
+    @State private var failed = false
+
+    var body: some View {
+        let media = CoachDemoMedia.localPreview(for: .touchCatch)
+        ZStack {
+            if let still {
+                CoachStageBackdrop.studio
+                Image(decorative: still, scale: 1)
+                    .resizable().scaledToFit()
+                    .mask(CoachStageBackdrop.clipEdges)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            } else if media == nil || failed {
+                let plan = CoachChoreography(.touchCatch)
+                let time = plan.contacts[0].time
+                CoachStageBackdrop.built
+                CoachSceneSurface(pose: plan.sample(seconds: time), time: Double(time), sideView: false, speaking: false)
+            } else {
+                CoachStageBackdrop.studio
+            }
+        }
+        .task(id: media?.front) {
+            still = nil
+            failed = false
+            guard let media else { return }
+            guard let beat = media.beatSheet?.beats.first(where: { $0.ring != nil }) else {
+                failed = true
+                return
+            }
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: media.front))
+            generator.appliesPreferredTrackTransform = true
+            generator.requestedTimeToleranceBefore = .zero
+            generator.requestedTimeToleranceAfter = .zero
+            let time = CMTime(seconds: beat.time, preferredTimescale: 30)
+            let result = try? await generator.image(at: time)
+            guard !Task.isCancelled else { return }
+            still = result?.image
+            failed = result == nil
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Coach lifting the ball with one foot")
+        .accessibilityIdentifier("learn-touch-cover")
+    }
+}
+
 enum CoachStageBackdrop {
+    static let clipEdges = LinearGradient(stops: [
+        .init(color: .clear, location: 0), .init(color: .black, location: 0.05),
+        .init(color: .black, location: 0.95), .init(color: .clear, location: 1)
+    ], startPoint: .leading, endPoint: .trailing)
+
     /// Continues the rendered studio beside a portrait clip: dark wall, lit grey floor.
     static let studio = LinearGradient(stops: [
         .init(color: Color(red: 17 / 255, green: 22 / 255, blue: 26 / 255), location: 0),

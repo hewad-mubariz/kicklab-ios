@@ -30,8 +30,11 @@ final class LearningCoachUITests: XCTestCase {
     func testStarterLessonEarnsStarsAndUnlocksTheNext() {
         let app = launch()
         attach(app, "Learn - coach stage")
-        XCTAssertEqual(app.staticTexts["learn-stage-title"].label, "Bounce. Catch. Repeat.")
-        XCTAssertEqual(app.buttons["learn-lesson-touch-catch"].label, "One touch. One catch.. Locked")
+        XCTAssertEqual(app.staticTexts["learn-stage-title"].label, "One touch. One catch.")
+        XCTAssertTrue(app.descendants(matching: .any)["learn-touch-cover"].firstMatch.exists)
+        XCTAssertFalse(app.buttons["learn-lesson-bounce-catch"].exists)
+        XCTAssertFalse(app.buttons["learn-lesson-bounce-touch-catch"].exists)
+        XCTAssertEqual(app.buttons["learn-lesson-find-laces"].label, "Find your laces.. Locked")
         app.buttons["learn-start"].tap()
 
         XCTAssertTrue(app.buttons["learn-practice"].waitForExistence(timeout: 8))
@@ -39,11 +42,6 @@ final class LearningCoachUITests: XCTestCase {
         XCTAssertFalse(app.descendants(matching: .any)["learn-beats"].exists)
         XCTAssertFalse(app.buttons["learn-easier"].exists, "Make it easier lives in How it works, not on the watch screen")
         attach(app, "Lesson - watch")
-        // The stage's buttons take the screen's identifier, so they are found by their spoken labels.
-        app.buttons["Normal speed"].tap()
-        XCTAssertTrue(app.buttons["Half speed"].waitForExistence(timeout: 3))
-        app.buttons["Front view"].tap()
-        XCTAssertTrue(app.buttons["Side view"].waitForExistence(timeout: 3))
         app.buttons["learn-steps"].tap()
         XCTAssertTrue(app.descendants(matching: .any)["learn-steps-sheet"].waitForExistence(timeout: 5))
         attach(app, "Lesson - steps")
@@ -51,6 +49,7 @@ final class LearningCoachUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["learn-practice"].waitForExistence(timeout: 5))
         app.buttons["learn-practice"].tap()
+        practiseWithoutCamera(app)
         XCTAssertTrue(app.staticTexts["learn-round"].waitForExistence(timeout: 5))
         waitForLabel(app.staticTexts["learn-round"], "TRY 1 OF 3", timeout: 12)
         attach(app, "Lesson - practise with me")
@@ -62,11 +61,11 @@ final class LearningCoachUITests: XCTestCase {
         XCTAssertTrue(app.buttons["learn-next"].waitForExistence(timeout: 5))
         attach(app, "Lesson - stars and unlock")
         app.buttons["learn-next"].tap()
-        waitForLabel(app.staticTexts["learn-lesson-title"], "One touch. One catch.")
+        waitForLabel(app.staticTexts["learn-lesson-title"], "Find your laces.")
         app.buttons["Back to lessons"].tap()
         XCTAssertTrue(app.buttons["learn-start"].waitForExistence(timeout: 5))
-        waitForLabel(app.staticTexts["learn-stage-title"], "One touch. One catch.")
-        XCTAssertEqual(app.buttons["learn-lesson-bounce-catch"].label, "Bounce. Catch. Repeat.. 2 of 3 stars")
+        waitForLabel(app.staticTexts["learn-stage-title"], "Find your laces.")
+        XCTAssertEqual(app.buttons["learn-lesson-touch-catch"].label, "One touch. One catch.. 2 of 3 stars")
     }
 
     /// A camera lesson without a camera (the Simulator) offers to practise without it.
@@ -77,6 +76,16 @@ final class LearningCoachUITests: XCTestCase {
         app.buttons["learn-start"].tap()
         XCTAssertTrue(app.buttons["learn-practice"].waitForExistence(timeout: 8))
         app.buttons["learn-practice"].tap()
+        practiseWithoutCamera(app)
+        XCTAssertTrue(app.buttons["learn-practice-done"].waitForExistence(timeout: 8))
+        app.buttons["learn-practice-done"].tap()
+        app.buttons["learn-caught-3"].tap()
+        XCTAssertTrue(app.otherElements.matching(NSPredicate(format: "label == %@", "3 of 3 stars")).firstMatch.waitForExistence(timeout: 5))
+        app.buttons["Back to lessons"].tap()
+    }
+
+    @MainActor
+    private func practiseWithoutCamera(_ app: XCUIApplication) {
         // The camera permission prompt can appear before the try screen does, so answer it first.
         let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         // Buttons on the try screen take the screen's identifier, so this one is found by its label.
@@ -91,11 +100,22 @@ final class LearningCoachUITests: XCTestCase {
         XCTAssertTrue(app.descendants(matching: .any)["learn-try-screen"].exists)
         attach(app, "Try with me - no camera")
         fallback.tap()
-        XCTAssertTrue(app.buttons["learn-practice-done"].waitForExistence(timeout: 8))
-        app.buttons["learn-practice-done"].tap()
-        app.buttons["learn-caught-3"].tap()
-        XCTAssertTrue(app.otherElements.matching(NSPredicate(format: "label == %@", "3 of 3 stars")).firstMatch.waitForExistence(timeout: 5))
-        app.buttons["Back to lessons"].tap()
+    }
+
+    @MainActor
+    func testEasierLessonEndsAtOneFootTouch() {
+        let app = launch(level: "builder")
+        app.buttons["learn-start"].tap()
+        app.buttons["Normal speed"].tap()
+        XCTAssertTrue(app.buttons["Half speed"].waitForExistence(timeout: 3))
+        app.buttons["Front view"].tap()
+        XCTAssertTrue(app.buttons["Side view"].waitForExistence(timeout: 3))
+        app.buttons["learn-steps"].tap()
+        app.buttons["Make it easier"].tap()
+        waitForLabel(app.staticTexts["learn-lesson-title"], "One touch. One catch.")
+        app.buttons["learn-steps"].tap()
+        XCTAssertTrue(app.staticTexts["Drop it and gently lift it with your laces."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Make it easier"].exists)
     }
 
     /// First visit asks for a level; the answer picks the first lesson.

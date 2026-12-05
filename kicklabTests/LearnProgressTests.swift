@@ -33,8 +33,8 @@ final class LearnProgressTests: XCTestCase {
     @MainActor
     func testCurriculumCoversEveryLevelWithItsPlannedLessons() {
         let counts = Dictionary(grouping: LearnLesson.all, by: \.level).mapValues(\.count)
-        XCTAssertEqual(counts[.starter], 6)
-        XCTAssertEqual(counts[.builder], 6)
+        XCTAssertEqual(counts[.starter], 4)
+        XCTAssertEqual(counts[.builder], 7)
         XCTAssertEqual(counts[.player], 7)
         XCTAssertEqual(counts[.skilled], 7)
         XCTAssertEqual(counts[.freestyle], 5)
@@ -48,9 +48,9 @@ final class LearnProgressTests: XCTestCase {
     }
 
     @MainActor
-    func testWithoutClipsTheBuiltInCoachShowsTodaysTwelveMoves() {
+    func testWithoutClipsTheBuiltInCoachShowsAvailableLessons() {
         let progress = progress()
-        XCTAssertEqual(progress.lessons(in: .starter).map(\.id), ["bounce-catch", "touch-catch", "find-laces", "other-foot-catch"])
+        XCTAssertEqual(progress.lessons(in: .starter).map(\.id), ["touch-catch", "find-laces", "other-foot-catch"])
         XCTAssertEqual(progress.lessons(in: .builder).map(\.id), ["two-touch", "alternate-catch", "steady-five"])
         XCTAssertEqual(progress.lessons(in: .player).count, 5)
         XCTAssertEqual(progress.lessons(in: .skilled).map(\.id), ["move-with-ball"])
@@ -59,14 +59,16 @@ final class LearnProgressTests: XCTestCase {
         XCTAssertEqual(progress.placementAnswer(for: .skilled), "20 or more")
         XCTAssertEqual(progress.comingCount(in: .freestyle), 5)
         let shown = LearnLevel.ladder.flatMap { progress.lessons(in: $0) }
-        XCTAssertEqual(Set(shown.compactMap(\.motion)), Set(CoachMotion.allCases))
+        XCTAssertEqual(Set(shown.compactMap(\.motion)), Set(CoachMotion.allCases).subtracting([.bounceCatch]))
     }
 
     @MainActor
     func testAFilmedClipAddsItsLessonInPlace() {
         let progress = progress(clips: [.bounceTouchCatch, .aroundTheWorld])
         XCTAssertEqual(progress.lessons(in: .starter).map(\.id),
-                       ["bounce-catch", "bounce-touch-catch", "touch-catch", "find-laces", "other-foot-catch"])
+                       ["touch-catch", "find-laces", "other-foot-catch"])
+        XCTAssertEqual(progress.lessons(in: .builder).first?.id, "bounce-touch-catch")
+        XCTAssertTrue(progress.isUnlocked(.lesson("two-touch")))
         XCTAssertEqual(progress.lessons(in: .freestyle).map(\.id), ["around-world"])
         XCTAssertEqual(progress.availableLevels, LearnLevel.ladder)
         XCTAssertEqual(progress.placementAnswer(for: .skilled), "20 to 50")
@@ -104,32 +106,41 @@ final class LearnProgressTests: XCTestCase {
         XCTAssertFalse(original.isUnlocked(.lesson("fix-too-high")))
 
         let withMistakes = progress(clips: [.mistakeHigh, .readyStance])
-        XCTAssertEqual(withMistakes.readyFixes.map(\.id), ["fix-too-high", "fix-weak-foot"])
-        XCTAssertFalse(withMistakes.isReady(.lesson("fix-late")), "Its practice lesson still has no demonstration.")
-        let complete = progress(clips: [.readyStance, .bounceTouchCatch])
-        XCTAssertTrue(complete.isReady(.lesson("fix-late")))
+        XCTAssertEqual(withMistakes.readyFixes.map(\.id), ["fix-too-high", "fix-late", "fix-weak-foot"])
+        XCTAssertEqual(LearnFix.all.first { $0.id == "fix-late" }?.lessonID, "touch-catch")
     }
 
     @MainActor
     func testAStarOpensTheNextLessonAndEveryLevelStaysOpen() {
         let progress = progress()
-        let bounce = LearnLesson.lesson("bounce-catch"), touch = LearnLesson.lesson("touch-catch")
-        XCTAssertTrue(progress.isUnlocked(bounce))
-        XCTAssertFalse(progress.isUnlocked(touch))
-        for level in LearnLevel.ladder { if let first = progress.lessons(in: level).first { XCTAssertTrue(progress.isUnlocked(first)) } }
-        XCTAssertEqual(progress.nextLesson(in: .starter), bounce)
-
-        XCTAssertNil(progress.record(bounce, stars: 0))
-        XCTAssertFalse(progress.isUnlocked(touch))
-        XCTAssertEqual(progress.record(bounce, stars: 2), touch)
+        let touch = LearnLesson.lesson("touch-catch"), laces = LearnLesson.lesson("find-laces")
         XCTAssertTrue(progress.isUnlocked(touch))
+        XCTAssertFalse(progress.isUnlocked(laces))
+        for level in LearnLevel.ladder { if let first = progress.lessons(in: level).first { XCTAssertTrue(progress.isUnlocked(first)) } }
         XCTAssertEqual(progress.nextLesson(in: .starter), touch)
-        XCTAssertNil(progress.record(bounce, stars: 1), "A lower score keeps the best one.")
-        XCTAssertEqual(progress.stars(for: bounce), 2)
-        XCTAssertEqual(progress.doneCount(in: .starter), 1)
 
-        let reloaded = self.progress()
-        XCTAssertEqual(reloaded.stars(for: bounce), 2)
+        XCTAssertNil(progress.record(touch, stars: 0))
+        XCTAssertFalse(progress.isUnlocked(laces))
+        XCTAssertEqual(progress.record(touch, stars: 2), laces)
+        XCTAssertTrue(progress.isUnlocked(laces))
+        XCTAssertEqual(progress.nextLesson(in: .starter), laces)
+        XCTAssertNil(progress.record(touch, stars: 1), "A lower score keeps the best one.")
+        XCTAssertEqual(progress.doneCount(in: .starter), 1)
+        XCTAssertEqual(self.progress().stars(for: touch), 2)
+    }
+
+    @MainActor
+    func testRetiredBounceDrillCannotAppearEvenWithItsClipAndSavedStars() {
+        let retiredID = "bounce-catch"
+        defaults.set([retiredID: 2, "bounce-touch-catch": 1], forKey: LearnProgress.starsKey)
+        let progress = progress(clips: [.bounceCatch, .bounceTouchCatch])
+        XCTAssertFalse(LearnLesson.all.contains { $0.id == retiredID || $0.move == .bounceCatch || $0.easierID == retiredID })
+        XCTAssertFalse(progress.lessons(in: .starter).contains { $0.move == .bounceTouchCatch })
+        XCTAssertTrue(progress.isUnlocked(.lesson("find-laces")))
+        XCTAssertEqual(progress.stars(for: .lesson("bounce-touch-catch")), 1)
+        XCTAssertEqual(progress.doneCount(in: .starter), 0)
+        XCTAssertEqual(progress.nextLesson(in: .starter), .lesson("touch-catch"))
+        XCTAssertEqual(progress.stars(for: .lesson("touch-catch")), 0)
     }
 
     @MainActor
@@ -149,7 +160,7 @@ final class LearnProgressTests: XCTestCase {
         let progress = progress()
         XCTAssertEqual(progress.stars(for: .lesson("touch-catch")), 1)
         XCTAssertEqual(progress.stars(for: .lesson("two-touch")), 1)
-        XCTAssertEqual(progress.stars(for: .lesson("bounce-catch")), 0)
+        XCTAssertEqual(progress.stars(for: .lesson("find-laces")), 0)
     }
 
     @MainActor
