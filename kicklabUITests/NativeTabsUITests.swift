@@ -273,9 +273,23 @@ final class NativeTabsUITests: XCTestCase {
             XCTAssertTrue(app.mainTab("wallGame").isSelected)
             XCTAssertFalse(app.buttons["capture-close"].exists)
             attach(app, "Wall Game - \(language) five tabs")
+            let solo = app.buttons["arcade-filter-solo"]
+            let pair = app.buttons["arcade-filter-pair"]
+            let all = app.buttons["arcade-filter-all"]
+            XCTAssertTrue(all.isSelected)
+            XCTAssertFalse(app.staticTexts["JUGGLE DUDE / PLAY"].exists)
+            solo.tap()
+            XCTAssertTrue(solo.isSelected)
             XCTAssertTrue(app.buttons["arcade-game-brick-blast-v1"].exists)
+            XCTAssertFalse(app.buttons["arcade-game-cross-circle-v1"].exists)
+            pair.tap()
+            XCTAssertTrue(pair.isSelected)
+            XCTAssertTrue(app.buttons["arcade-game-cross-circle-v1"].exists)
+            XCTAssertFalse(app.buttons["arcade-game-brick-blast-v1"].exists)
+            all.tap()
             app.buttons["arcade-setup-guide"].tap()
             XCTAssertTrue(app.buttons["arcade-guide-close"].waitForExistence(timeout: 5))
+            XCTAssertGreaterThan(app.frame.height, app.frame.width, "Opening setup should preserve portrait.")
             attach(app, "Wall Game - \(language) setup")
             app.buttons["arcade-guide-close"].tap()
             XCTAssertTrue(app.mainTab("wallGame").isSelected)
@@ -290,6 +304,11 @@ final class NativeTabsUITests: XCTestCase {
                 if cameraAlert.waitForExistence(timeout: 2) {
                     cameraAlert.buttons.element(boundBy: 0).tap()
                 }
+                XCTAssertGreaterThan(app.frame.width, app.frame.height, "Playing a game should rotate to landscape.")
+                app.buttons["arcade-round-setup"].tap()
+                XCTAssertTrue(app.buttons["arcade-guide-close"].waitForExistence(timeout: 5))
+                XCTAssertGreaterThan(app.frame.width, app.frame.height, "Setup during a game should stay in landscape.")
+                app.buttons["arcade-guide-close"].tap()
                 app.buttons["arcade-round-back"].tap()
                 XCTAssertTrue(app.buttons["arcade-setup-guide"].waitForExistence(timeout: 5))
             }

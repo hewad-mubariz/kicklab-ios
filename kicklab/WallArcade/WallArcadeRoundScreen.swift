@@ -72,7 +72,6 @@ struct WallArcadeRoundScreen: View {
                         Button(action:onSetup) { Label("View camera & setup",systemImage:"camera.viewfinder").font(.caption.bold()) }
                             .appGlassButtonStyle().tint(.white).accessibilityIdentifier("arcade-round-setup")
                     }
-                    Text("JUGGLE DUDE / WALL ARCADE").font(.system(size:10,weight:.bold)).tracking(1.8).foregroundStyle(.white.opacity(0.5))
                 }
                 HStack(spacing:32) {
                     VStack(alignment:.leading,spacing:8) {

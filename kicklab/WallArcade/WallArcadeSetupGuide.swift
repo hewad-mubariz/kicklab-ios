@@ -83,7 +83,6 @@ struct WallArcadeSetupGuide: View {
         }.preferredColorScheme(.dark).tint(WallArcadeStyle.lime)
             .onAppear {
                 model.arcadeSetupGuidePresented=true
-                WallTargetsAppDelegate.lock(.landscapeRight)
             }
             .onChange(of:preview) { _,enabled in camera.setFramingPreview(enabled) }
             .onChange(of:scenePhase) { _,phase in if phase != .active { preview=false;delayTest.stop() } }

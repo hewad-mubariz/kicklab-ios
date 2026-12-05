@@ -54,6 +54,7 @@ struct WallArcadeTab: View {
             WallTargetsAppDelegate.lock(.allButUpsideDown)
         }) {
             WallTargetsPlayView(model: model, camera: camera, feedback: .shared)
+                .preferredColorScheme(.dark)
         }
         .onAppear {
             model.arcadePresented = true
@@ -124,93 +125,212 @@ struct WallArcadeHub: View {
     let onPlay: (WallGame) -> Void
     var onTopBins: (() -> Void)? = nil
     let onClose: () -> Void
-    @State private var filter = 0
+    @State private var filter = PlayerFilter.all
     @State private var history = false
     @State private var guide = false
+    @State private var visible = false
+    @State private var arrived = false
+    @Namespace private var selection
     @AppStorage("wallTargets.hitSoundsEnabled") private var sounds = true
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.verticalSizeClass) private var verticalSize
-    private var compact: Bool { verticalSize == .compact }
-    private var games: [WallArcadeGame] {
-        WallArcadeGame.all.filter { filter == 0 || $0.twoPlayers == (filter == 2) }
-    }
-    private var navigationBar: some View {
-        HStack {
-            Button(action:onClose) {
-                Image(systemName:"chevron.left").font(.system(size:18,weight:.medium))
-                    .frame(width:32,height:32)
-            }.appGlassButtonStyle().buttonBorderShape(.circle).controlSize(.regular).tint(.white)
-                .accessibilityLabel("Back to training").accessibilityIdentifier("arcade-back")
-            if compact { Text("WALL ARCADE").font(WallArcadeStyle.display(32)).padding(.leading,12) }
-            Spacer()
-            Button { history=true } label: {
-                Image(systemName:"play.rectangle.on.rectangle").font(.system(size:18))
-                    .frame(width:32,height:32)
-            }.appGlassButtonStyle().buttonBorderShape(.circle).controlSize(.regular).tint(.white)
-                .accessibilityLabel("Replays").accessibilityIdentifier("arcade-replays")
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    private enum PlayerFilter: String, CaseIterable {
+        case all, solo, pair
+
+        var title: LocalizedStringKey {
+            switch self {
+            case .all: "All games"
+            case .solo: "Solo"
+            case .pair: "2 players"
+            }
         }
+
+        var icon: String {
+            switch self {
+            case .all: "square.grid.2x2.fill"
+            case .solo: "person.fill"
+            case .pair: "person.2.fill"
+            }
+        }
+    }
+
+    private var games: [WallArcadeGame] {
+        WallArcadeGame.all.filter { filter == .all || $0.twoPlayers == (filter == .pair) }
     }
 
     var body: some View {
         ScrollView {
-            VStack(alignment:.leading,spacing:compact ? 12:22) {
-                if !compact { VStack(alignment:.leading,spacing:6) {
-                    Text("JUGGLE DUDE / PLAY").font(.caption2.bold()).tracking(2).foregroundStyle(WallArcadeStyle.lime)
-                    Text("WALL ARCADE").font(WallArcadeStyle.display(56))
-                    Text("Turn your wall into a playground.").font(.subheadline).foregroundStyle(.white.opacity(0.65))
-                }
-                }
-                Button { model.arcadeSetupGuidePresented=true;guide=true } label: {
-                    HStack(spacing:12) {
-                        Image(systemName:model.hasReusableSetup ? "checkmark.viewfinder":"viewfinder").font(.title2).foregroundStyle(WallArcadeStyle.lime)
-                        VStack(alignment:.leading,spacing:4) {
-                            Text(model.hasReusableSetup ? "Check your setup":"Set up your wall").font(.subheadline.bold())
-                            Text(model.projectorConnected ? "Separate display connected · View camera":"Connect a display · View camera")
-                                .font(.caption).foregroundStyle(.white.opacity(0.65))
-                        }
-                        Spacer(minLength:0);Image(systemName:"chevron.right").font(.caption.bold())
-                    }.padding(16).background(WallArcadeStyle.panel,in:.rect(cornerRadius:18))
-                }.buttonStyle(.plain).accessibilityIdentifier("arcade-setup-guide")
-                Picker("Players",selection:$filter) {
-                    Text("All games").tag(0);Text("Solo").tag(1);Text("2 players").tag(2)
-                }.pickerStyle(.segmented)
-                LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:typeSize.isAccessibilitySize ? 1:(compact ? 3:2)),spacing:16) {
+            VStack(alignment: .leading, spacing: 18) {
+                header
+                setupCard.sessionEntrance(arrived, order: 0, offset: 8)
+                filters.sessionEntrance(arrived, order: 1, offset: 8)
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .top),
+                                         count: typeSize.isAccessibilitySize ? 1 : (verticalSize == .compact ? 3 : 2)),
+                          alignment: .leading, spacing: 14) {
                     ForEach(games) { entry in
-                        Button { if let game=entry.game { onPlay(game) } else { onTopBins?() } } label: {
-                            VStack(alignment:.leading,spacing:0) {
-                                WallArcadeArtwork(game:entry.game).aspectRatio(1.48,contentMode:.fit)
-                                VStack(alignment:.leading,spacing:7) {
-                                    Text(entry.twoPlayers ? "2 PLAYERS":"SOLO").font(.system(size:9,weight:.heavy)).tracking(1).foregroundStyle(WallArcadeStyle.lime)
-                                    Text(entry.title.uppercased()).font(WallArcadeStyle.display(25)).lineLimit(1).minimumScaleFactor(0.7)
-                                    Text(entry.subtitle).font(.system(size:11)).foregroundStyle(.white.opacity(0.65)).lineLimit(2).frame(height:30,alignment:.topLeading)
-                                    HStack { Text("Play").font(.caption.bold());Spacer();Image(systemName:"arrow.up.right").font(.caption.bold()) }.padding(.top,7)
-                                }.padding(13)
-                            }.background(WallArcadeStyle.panel).clipShape(.rect(cornerRadius:17))
-                                .overlay(RoundedRectangle(cornerRadius:17).stroke(.white.opacity(0.08)))
-                        }.buttonStyle(.plain).accessibilityIdentifier("arcade-game-"+entry.id)
+                        gameCard(entry)
+                            .transition(reduceMotion ? .opacity : .opacity.combined(with: .scale(scale: 0.96)))
                     }
                 }
-                HStack {
-                    Label("Hit sounds",systemImage:sounds ? "speaker.wave.2":"speaker.slash")
-                    Spacer();Toggle("Hit sounds",isOn:$sounds).labelsHidden().tint(WallArcadeStyle.lime)
-                }.font(.subheadline).padding(16).background(WallArcadeStyle.panel,in:.rect(cornerRadius:16))
-                Text("Rounds save automatically on this iPhone. Open Replays to watch or share.")
-                    .font(.caption).foregroundStyle(.white.opacity(0.55)).lineSpacing(3)
-            }.padding(20).frame(maxWidth:compact ? 1000:600).frame(maxWidth:.infinity)
+                .sessionEntrance(arrived, order: 2, offset: 10)
+                Toggle(isOn: $sounds) {
+                    Label("Hit sounds", systemImage: sounds ? "speaker.wave.2" : "speaker.slash")
+                }
+                .font(.subheadline.weight(.semibold))
+                .tint(TrainingHomeStyle.accent(scheme))
+                .padding(.vertical, 8)
+            }
+            .padding(.horizontal, 18)
+            .padding(.vertical, 12)
+            .frame(maxWidth: verticalSize == .compact ? 960 : 600)
+            .frame(maxWidth: .infinity)
         }
-        .background(WallArcadeStyle.background.ignoresSafeArea()).foregroundStyle(.white)
-        .accessibilityIdentifier("wall-arcade-hub")
-        .safeAreaInset(edge:.top,spacing:0) {
-            navigationBar.padding(.horizontal,20).padding(.top,12).padding(.bottom,10)
-                .foregroundStyle(.white).background(WallArcadeStyle.background)
-        }
-        .preferredColorScheme(.dark).tint(WallArcadeStyle.lime)
-        .sheet(isPresented:$history) { WallArcadeHistory() }
-        .fullScreenCover(isPresented:$guide,onDismiss:{
+        .scrollIndicators(.hidden)
+        .background(TrainingHomeStyle.homeBackground(scheme))
+        .foregroundStyle(TrainingHomeStyle.ink(scheme))
+        .onAppear { visible = true; arrived = true }
+        .onDisappear { visible = false }
+        .sheet(isPresented: $history) { WallArcadeHistory() }
+        .fullScreenCover(isPresented: $guide, onDismiss: {
             camera.setFramingPreview(false)
-            model.arcadeSetupGuidePresented=false
-            WallTargetsAppDelegate.lock(.allButUpsideDown)
-        }) { WallArcadeSetupGuide(model:model,camera:camera) }
+            model.arcadeSetupGuidePresented = false
+        }) { WallArcadeSetupGuide(model: model, camera: camera) }
+    }
+
+    private var header: some View {
+        HStack(spacing: 10) {
+            Button(action: onClose) {
+                Image(systemName: "chevron.left").font(.body.weight(.semibold))
+                    .frame(width: 44, height: 44)
+            }
+            .accessibilityLabel("Back to training").accessibilityIdentifier("arcade-back")
+            Text("Wall Games")
+                .font(TrainingHomeStyle.display(44, relativeTo: .largeTitle))
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 0)
+            Button { history = true } label: {
+                Image(systemName: "play.rectangle.on.rectangle").font(.title3)
+                    .frame(width: 44, height: 44)
+                    .background(TrainingHomeStyle.background(scheme), in: .circle)
+            }
+            .accessibilityLabel("Replays").accessibilityIdentifier("arcade-replays")
+        }
+        .buttonStyle(SessionPressStyle())
+    }
+
+    private var setupCard: some View {
+        Button {
+            model.arcadeSetupGuidePresented = true
+            guide = true
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                Color.clear
+                    .aspectRatio(verticalSize == .compact ? 4.8 : 2.35, contentMode: .fit)
+                    .overlay(alignment: verticalSize == .compact ? .center : .top) {
+                        Image("home-wall-arcade").resizable().scaledToFill()
+                    }
+                    .clipped()
+                    .accessibilityHidden(true)
+                HStack(spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.hasReusableSetup ? "Check your setup" : "Set up your wall")
+                            .font(TrainingHomeStyle.display(29, relativeTo: .title2))
+                        Text(model.projectorConnected ? "Display connected · Check your framing" : "Connect a display and frame the wall")
+                            .font(.subheadline).foregroundStyle(.white.opacity(0.82))
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: "arrow.right").font(.body.weight(.bold))
+                        .frame(width: 38, height: 38)
+                        .foregroundStyle(TrainingHomeStyle.buttonInk)
+                        .background(TrainingHomeStyle.lime, in: .circle)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 12)
+            }
+            .foregroundStyle(.white)
+            .background(TrainingHomeStyle.cardFooter)
+            .clipShape(.rect(cornerRadius: 20))
+        }
+        .buttonStyle(SessionPressStyle(scale: 0.985))
+        .accessibilityIdentifier("arcade-setup-guide")
+    }
+
+    private var filters: some View {
+        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
+        return layout {
+            ForEach(PlayerFilter.allCases, id: \.self) { item in
+                let selected = item == filter
+                Button {
+                    withAnimation(SessionMotion.animation(SessionMotion.snap, reduceMotion: reduceMotion)) {
+                        filter = item
+                    }
+                } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: item.icon).imageScale(.small)
+                        Text(item.title)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .foregroundStyle(selected ? TrainingHomeStyle.lime : .white)
+                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .background {
+                        if selected {
+                            Capsule().fill(TrainingHomeStyle.lime.opacity(0.15))
+                                .overlay(Capsule().strokeBorder(TrainingHomeStyle.lime, lineWidth: 1.5))
+                                .matchedGeometryEffect(id: "player-filter", in: selection)
+                        }
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(Text(item.title))
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("arcade-filter-" + item.rawValue)
+            }
+        }
+        .padding(4)
+        .background(TrainingHomeStyle.cardFooter, in: .rect(cornerRadius: typeSize.isAccessibilitySize ? 20 : 26))
+        .sensoryFeedback(.selection, trigger: filter)
+    }
+
+    private func gameCard(_ entry: WallArcadeGame) -> some View {
+        Button {
+            if let game = entry.game { onPlay(game) } else { onTopBins?() }
+        } label: {
+            VStack(alignment: .leading, spacing: 0) {
+                WallArcadeCardPreview(game: entry.game, enabled: visible && !guide && !history)
+                    .aspectRatio(1.75, contentMode: .fit)
+                    .clipped()
+                VStack(alignment: .leading, spacing: 5) {
+                    HStack {
+                        Label(entry.twoPlayers ? "2 players" : "Solo",
+                              systemImage: entry.twoPlayers ? "person.2.fill" : "person.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(TrainingHomeStyle.accent(scheme))
+                        Spacer()
+                        Image(systemName: "play.fill").font(.caption2.weight(.bold))
+                            .foregroundStyle(TrainingHomeStyle.accent(scheme))
+                    }
+                    Text(entry.title)
+                        .font(TrainingHomeStyle.display(28, relativeTo: .title2))
+                    Text(entry.subtitle)
+                        .font(.subheadline)
+                        .foregroundStyle(TrainingHomeStyle.muted(scheme))
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(12)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .background(TrainingHomeStyle.panel(scheme))
+            .clipShape(.rect(cornerRadius: 16))
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(TrainingHomeStyle.line(scheme)))
+        }
+        .buttonStyle(SessionPressStyle(scale: 0.97))
+        .accessibilityLabel(entry.title)
+        .accessibilityValue(entry.twoPlayers ? "2 players" : "Solo")
+        .accessibilityHint(entry.subtitle)
+        .accessibilityIdentifier("arcade-game-" + entry.id)
     }
 }
 
@@ -219,7 +339,6 @@ struct WallArcadeProjectorWelcome: View {
     var body: some View {
         GeometryReader { g in
             VStack(spacing:g.size.height*0.04) {
-                Text("JUGGLE DUDE / PLAY").font(.system(size:g.size.height*0.035,weight:.bold)).tracking(4).foregroundStyle(WallArcadeStyle.lime)
                 Text("WALL ARCADE").font(WallArcadeStyle.display(g.size.height*0.17))
                 Text("Choose a game on your phone").font(.system(size:g.size.height*0.045,weight:.semibold))
             }.frame(maxWidth:.infinity,maxHeight:.infinity)
