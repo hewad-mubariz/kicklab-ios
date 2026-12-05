@@ -10,29 +10,41 @@ struct WallArcadeSetupGuide: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var typeSize
     @Environment(\.colorScheme) private var scheme
-    @State private var step = WallSetupStep.connect
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
+    @State private var page: WallSetupStep? = .connect
+    @State private var progress: CGFloat = 0
     @State private var preview = false
+
+    private var step: WallSetupStep { page ?? .connect }
 
     var body: some View {
         NavigationStack {
-            GeometryReader { geo in
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 20) {
-                        stepBar
-                        if geo.size.width >= 650 && !typeSize.isAccessibilitySize {
-                            HStack(alignment: .top, spacing: 24) {
-                                visual.frame(width: (geo.size.width - 68) * 0.46)
-                                instructions.frame(maxWidth: .infinity, alignment: .leading)
-                            }
-                        } else {
-                            visual
-                            instructions
+            VStack(spacing: 0) {
+                stepBar
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 8)
+                ScrollView(.horizontal) {
+                    HStack(spacing: 0) {
+                        ForEach(WallSetupStep.allCases, id: \.self) { item in
+                            pageContent(item)
+                                .containerRelativeFrame(.horizontal)
+                                .id(item)
                         }
                     }
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 12)
+                    .scrollTargetLayout()
+                    .onGeometryChange(for: CGFloat.self) { proxy in
+                        let pageWidth = proxy.size.width / CGFloat(WallSetupStep.allCases.count)
+                        guard pageWidth > 0 else { return 0 }
+                        let bounds = proxy.frame(in: .scrollView(axis: .horizontal))
+                        let distance = layoutDirection == .rightToLeft ? bounds.maxX - pageWidth : -bounds.minX
+                        return min(CGFloat(WallSetupStep.allCases.count - 1), max(0, distance / pageWidth))
+                    } action: { progress = $0 }
                 }
-                .safeAreaInset(edge: .bottom, spacing: 0) { footer }
+                .scrollIndicators(.hidden)
+                .scrollTargetBehavior(.paging)
+                .scrollPosition(id: $page, anchor: .center)
+                footer
             }
             .background(TrainingHomeStyle.homeBackground(scheme))
             .foregroundStyle(TrainingHomeStyle.ink(scheme))
@@ -48,39 +60,113 @@ struct WallArcadeSetupGuide: View {
         }
         .tint(TrainingHomeStyle.accent(scheme))
         .onAppear { model.arcadeSetupGuidePresented = true }
+        .onChange(of: page) { _, selected in
+            if selected != .frame { preview = false }
+        }
         .onChange(of: preview) { _, enabled in camera.setFramingPreview(enabled) }
         .onChange(of: scenePhase) { _, phase in if phase != .active { preview = false } }
         .onChange(of: model.projectorConnected) { _, _ in preview = false }
         .onDisappear { camera.setFramingPreview(false) }
     }
 
-    private var stepBar: some View {
-        let layout = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 4)) : AnyLayout(HStackLayout(spacing: 4))
-        return layout {
-            ForEach(WallSetupStep.allCases, id: \.self) { item in
-                let selected = item == step
-                Button { select(item) } label: {
-                    HStack(spacing: 6) {
-                        Text(verbatim: String(item.rawValue + 1)).font(.caption.bold().monospacedDigit())
-                        Text(item.label).font(.subheadline.weight(.semibold))
+    private func pageContent(_ item: WallSetupStep) -> some View {
+        GeometryReader { geo in
+            ScrollView {
+                Group {
+                    if geo.size.width >= 650 && !typeSize.isAccessibilitySize {
+                        HStack(alignment: .top, spacing: 24) {
+                            visual(item).frame(width: (geo.size.width - 68) * 0.46)
+                            instructions(item)
+                        }
+                    } else {
+                        VStack(alignment: .leading, spacing: 20) {
+                            visual(item)
+                            instructions(item)
+                        }
                     }
-                    .foregroundStyle(selected ? TrainingHomeStyle.buttonInk : TrainingHomeStyle.muted(scheme))
-                    .frame(maxWidth: .infinity, minHeight: 44)
-                    .background(selected ? TrainingHomeStyle.lime : .clear, in: .capsule)
-                    .contentShape(.rect)
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(selected ? .isSelected : [])
-                .accessibilityIdentifier("arcade-setup-step-\(item.rawValue)")
+                .padding(.horizontal, 22)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .scrollBounceBehavior(.basedOnSize, axes: .vertical)
+            .accessibilityIdentifier("arcade-setup-page-\(item.rawValue)")
         }
-        .padding(4)
-        .background(TrainingHomeStyle.background(scheme), in: .rect(cornerRadius: 24))
     }
 
-    private var visual: some View {
+    @ViewBuilder private var stepBar: some View {
+        if typeSize.isAccessibilitySize {
+            Menu {
+                ForEach(WallSetupStep.allCases, id: \.self) { item in
+                    Button { select(item) } label: {
+                        if item == step { Label(item.label, systemImage: "checkmark") }
+                        else { Text(item.label) }
+                    }
+                }
+            } label: {
+                HStack {
+                    stepLabel(step)
+                    Spacer()
+                    Image(systemName: "chevron.up.chevron.down")
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: 44)
+                .foregroundStyle(TrainingHomeStyle.buttonInk)
+                .background(TrainingHomeStyle.lime, in: .rect(cornerRadius: 16))
+            }
+        } else {
+            HStack(spacing: 0) {
+                ForEach(WallSetupStep.allCases, id: \.self) { item in
+                    Button { select(item) } label: {
+                        stepLabel(item)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityAddTraits(item == step ? .isSelected : [])
+                    .accessibilityIdentifier("arcade-setup-step-\(item.rawValue)")
+                }
+            }
+            .foregroundStyle(TrainingHomeStyle.muted(scheme))
+            .background { selectionPill }
+            .overlay {
+                // Clip the dark lettering to the moving pill so the labels stay legible mid-swipe.
+                HStack(spacing: 0) {
+                    ForEach(WallSetupStep.allCases, id: \.self) { item in
+                        stepLabel(item).frame(maxWidth: .infinity, minHeight: 44)
+                    }
+                }
+                .foregroundStyle(TrainingHomeStyle.buttonInk)
+                .mask { selectionPill }
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+            }
+            .padding(4)
+            .background(TrainingHomeStyle.background(scheme), in: .capsule)
+        }
+    }
+
+    private func stepLabel(_ item: WallSetupStep) -> some View {
+        HStack(spacing: 6) {
+            Text(verbatim: String(item.rawValue + 1)).font(.caption.bold().monospacedDigit())
+            Text(item.label).font(.subheadline.weight(.semibold))
+        }
+    }
+
+    private var selectionPill: some View {
+        GeometryReader { geo in
+            let width = geo.size.width / CGFloat(WallSetupStep.allCases.count)
+            HStack(spacing: 0) {
+                Color.clear.frame(width: width * progress)
+                Capsule().fill(TrainingHomeStyle.lime).frame(width: width)
+                Spacer(minLength: 0)
+            }
+        }
+    }
+
+    private func visual(_ item: WallSetupStep) -> some View {
         VStack(spacing: 8) {
-            if step == .frame && preview {
+            if item == .frame && preview {
                 WallArcadeCameraView(camera: camera)
                     .aspectRatio(16.0 / 9, contentMode: .fit)
                     .overlay(alignment: .topTrailing) {
@@ -90,11 +176,11 @@ struct WallArcadeSetupGuide: View {
                             .accessibilityIdentifier("arcade-hide-camera")
                     }
             } else {
-                WallSetupIllustration(step: step)
+                WallSetupIllustration(step: item, enabled: item == step)
                     .aspectRatio(2.16, contentMode: .fit)
                     .clipShape(.rect(cornerRadius: 20))
             }
-            if step == .frame && !preview {
+            if item == .frame && !preview {
                 Button { preview = true } label: {
                     Label("View camera", systemImage: "camera.viewfinder")
                         .font(.subheadline.weight(.semibold))
@@ -109,20 +195,20 @@ struct WallArcadeSetupGuide: View {
         }
     }
 
-    private var title: LocalizedStringKey {
-        switch step {
+    private func title(_ item: WallSetupStep) -> LocalizedStringKey {
+        switch item {
         case .connect: "Connect your projector"
         case .frame: "Frame all four corners"
         case .hold: "Hold the ball at the centre"
         }
     }
 
-    private var instructions: some View {
+    private func instructions(_ item: WallSetupStep) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(title)
+            Text(title(item))
                 .font(TrainingHomeStyle.display(38, relativeTo: .largeTitle))
                 .accessibilityAddTraits(.isHeader)
-            switch step {
+            switch item {
             case .connect:
                 Label(model.projectorConnected ? "Separate display connected" : "No separate display detected",
                       systemImage: model.projectorConnected ? "checkmark.circle.fill" : "rectangle.on.rectangle")
@@ -207,8 +293,10 @@ struct WallArcadeSetupGuide: View {
     }
 
     private func select(_ next: WallSetupStep) {
-        preview = false
-        step = next
+        guard next != step else { return }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.36)) {
+            page = next
+        }
     }
 }
 

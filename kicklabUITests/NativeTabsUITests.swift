@@ -292,16 +292,28 @@ final class NativeTabsUITests: XCTestCase {
             XCTAssertGreaterThan(app.frame.height, app.frame.width, "Opening setup should preserve portrait.")
             attach(app, "Wall Game - \(language) setup")
             XCTAssertFalse(app.buttons["arcade-open-delay-test"].exists)
-            app.buttons["arcade-setup-next"].tap()
+            if language == "en" {
+                app.swipeLeft()
+            } else {
+                app.buttons["arcade-setup-next"].tap()
+            }
             XCTAssertTrue(app.buttons["arcade-setup-step-1"].isSelected)
-            XCTAssertTrue(app.buttons["arcade-view-camera"].exists)
+            XCTAssertTrue(app.buttons["arcade-view-camera"].isHittable)
             if language == "en" {
                 attach(app, "Wall Game - frame the wall")
                 app.buttons["arcade-view-camera"].tap()
                 XCTAssertTrue(app.buttons["arcade-hide-camera"].waitForExistence(timeout: 5))
-                app.buttons["arcade-hide-camera"].tap()
+                app.swipeLeft()
+                XCTAssertTrue(app.buttons["arcade-setup-step-2"].isSelected)
+                app.swipeRight()
+                XCTAssertTrue(app.buttons["arcade-setup-step-1"].isSelected)
+                XCTAssertTrue(app.buttons["arcade-view-camera"].isHittable)
+                app.buttons["arcade-setup-step-0"].tap()
+                XCTAssertTrue(app.buttons["arcade-setup-step-0"].isSelected)
+                app.buttons["arcade-setup-step-2"].tap()
+            } else {
+                app.buttons["arcade-setup-next"].tap()
             }
-            app.buttons["arcade-setup-next"].tap()
             XCTAssertTrue(app.buttons["arcade-setup-step-2"].isSelected)
             if language == "en" { attach(app, "Wall Game - ball hold") }
             app.buttons["arcade-setup-next"].tap()
@@ -321,6 +333,11 @@ final class NativeTabsUITests: XCTestCase {
                 app.buttons["arcade-round-setup"].tap()
                 XCTAssertTrue(app.buttons["arcade-guide-close"].waitForExistence(timeout: 5))
                 XCTAssertGreaterThan(app.frame.width, app.frame.height, "Setup during a game should stay in landscape.")
+                let content = app.scrollViews["arcade-setup-page-0"]
+                let start = content.coordinate(withNormalizedOffset: CGVector(dx: 0.8, dy: 0.5))
+                let end = content.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.5))
+                start.press(forDuration: 0.05, thenDragTo: end)
+                XCTAssertTrue(app.buttons["arcade-setup-step-1"].wait(for: \.isSelected, toEqual: true, timeout: 3))
                 app.buttons["arcade-guide-close"].tap()
                 app.buttons["arcade-round-back"].tap()
                 XCTAssertTrue(app.buttons["arcade-setup-guide"].waitForExistence(timeout: 5))

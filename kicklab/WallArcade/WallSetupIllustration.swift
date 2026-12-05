@@ -32,7 +32,7 @@ struct WallSetupIllustration: View {
             }
         }
         .onScrollVisibilityChange(threshold: 0.15) { visible = $0 }
-        .onChange(of: step) { start = .now }
+        .onChange(of: enabled) { _, active in if active { start = .now } }
         .accessibilityHidden(true)
     }
 }
