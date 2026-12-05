@@ -557,6 +557,9 @@ nonisolated final class BallDetector {
             && values[Slot.ballBox + 3] > 0
     }
 
+    #endif
+
+    #if (DEBUG && BALL_DETECTION_DEBUG) || WALL_ARCADE
     /// Wall scoring needs the ball and person boxes, but no segmentation mask.
     func wallTargetDetections(in pixelBuffer: CVPixelBuffer, threshold: Double, minimumBallDiameter: Double = 0) throws -> FrameDetections {
         guard isRFDETR else { return FrameDetections(ball: nil, person: nil) }

@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || WALL_ARCADE
 import Foundation
 import simd
 
@@ -26,6 +26,7 @@ nonisolated struct PhysicalBallSample: Sendable {
     }
 }
 
+#if DEBUG
 nonisolated struct PhysicalBallPrediction: Sendable {
     let observedAt, arrival, remaining: Double
     let image: SIMD2<Double>
@@ -169,6 +170,8 @@ nonisolated struct PhysicalBallPredictor {
         return a+b*future+c*future*future
     }
 }
+
+#endif
 
 nonisolated struct PhysicalKeeperTelemetry: Sendable {
     var state: String

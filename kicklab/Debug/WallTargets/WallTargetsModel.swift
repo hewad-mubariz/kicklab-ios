@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || WALL_ARCADE
 import Combine
 import CoreGraphics
 import Foundation
@@ -77,7 +77,7 @@ final class WallTargetsModel: ObservableObject {
     @Published private(set) var memory: WallMemoryStrike?
     /// Keep alignment and the game clock running while the pattern is shown.
     /// Only Memory Strike has a phase in which ball input is deliberately ignored.
-    var needsGameplayInference: Bool { game != .memoryStrike || memory?.phase == .recalling }
+    var needsGameplayInference: Bool { !gameMenuPresented && (game != .memoryStrike || memory?.phase == .recalling) }
     @Published private(set) var meteors: WallMeteorDefence?
     @Published private(set) var crossCircle: WallCrossCircle?
     @Published private(set) var goalDuel: WallGoalDuel?
@@ -88,6 +88,8 @@ final class WallTargetsModel: ObservableObject {
     @Published private(set) var arcadeWon: Bool?
     @Published private(set) var calibration: Calibration = .required
     @Published private(set) var isPlaying = false
+    @Published private(set) var gameMenuPresented = false
+    @Published var nextRoundCountdown: Int?
     @Published private(set) var sessionEnded = false
     @Published var recordingState: WallRecordingState = .idle
     @Published private(set) var wallReference: WallBallReference?
@@ -116,7 +118,7 @@ final class WallTargetsModel: ObservableObject {
         switch alignmentStatus {
         case .ready: return nil
         case .checking: return "Checking the four corner dots · stand aside"
-        case .obscured: return "Paused · keep all four dots visible"
+        case .obscured: return "Clear the view · let the camera see all four corner dots"
         case .shifted: return "Scoring paused · realigning the board"
         case .referenceRequired: return "Board size changed · tap to repeat setup"
         }
@@ -126,7 +128,7 @@ final class WallTargetsModel: ObservableObject {
         if clearedAt != nil { return "CLEARED" }
         if sessionEnded { return "STOPPED" }
         if !isPlaying { return "SETUP" }
-        if alignmentStatus != .ready { return "PAUSED" }
+        if gameMenuPresented || alignmentStatus != .ready { return "PAUSED" }
         return roundStart == nil ? "READY" : "LIVE"
     }
 
@@ -364,7 +366,7 @@ final class WallTargetsModel: ObservableObject {
     @discardableResult
     func record(box: Int?, u: Double, v: Double, at date: Date = Date(), approachSpeed: Double? = nil,
                 footprint: WallContactFootprint? = nil) -> Bool {
-        guard !game.isArcade, gameScreen == .board, isPlaying, calibration == .ready, alignmentStatus == .ready,
+        guard !game.isArcade, gameScreen == .board, isPlaying, !gameMenuPresented, calibration == .ready, alignmentStatus == .ready,
               u.isFinite, v.isFinite, clearedAt == nil, !sessionEnded else { return false }
         var damage: [WallBrickDamage] = []
         var primary = box
@@ -405,6 +407,7 @@ final class WallTargetsModel: ObservableObject {
 
     func newRound() {
         pause()
+        nextRoundCountdown = nil
         gameScreen = .board
         previousBest = bestClearTime
         isNewBest = false
@@ -434,21 +437,12 @@ final class WallTargetsModel: ObservableObject {
     func applyAlignment(_ update: WallBoardAlignment.Update, at date: Date = Date(),
                         hostTime: Double = ProcessInfo.processInfo.systemUptime) {
         alignmentStatus = update.status
-        if game.isArcade && isPlaying {
-            if update.status == .ready { arcadeClock.resume(at: hostTime) }
-            else { arcadeClock.pause(at: hostTime) }
-        }
         if update.status != .ready && update.status != .obscured { contactPreview = nil }
         if update.status == .ready, WallBoard.validCalibration(update.corners) {
             corners = update.corners
             defaults.set(corners.flatMap { [Double($0.x), Double($0.y)] }, forKey: Self.cornersKey)
-            if let paused = alignmentPausedAt, let start = roundStart, clearedAt == nil {
-                roundStart = start.addingTimeInterval(date.timeIntervalSince(paused))
-            }
-            alignmentPausedAt = nil
-        } else if isPlaying, alignmentPausedAt == nil {
-            alignmentPausedAt = date
         }
+        updatePlayClock(at: date, hostTime: hostTime)
         if update.status == .referenceRequired {
             reusableSetup = nil
             pause()
@@ -458,8 +452,30 @@ final class WallTargetsModel: ObservableObject {
         }
     }
 
+    /// Keep alignment checks alive while the menu freezes both scoring and time.
+    func setGameMenuPresented(_ presented: Bool, at date: Date = Date(),
+                              hostTime: Double = ProcessInfo.processInfo.systemUptime) {
+        gameMenuPresented = presented
+        if presented { contactPreview = nil }
+        updatePlayClock(at: date, hostTime: hostTime)
+    }
+
+    private func updatePlayClock(at date: Date, hostTime: Double) {
+        guard isPlaying else { return }
+        if alignmentStatus == .ready && !gameMenuPresented {
+            if game.isArcade { arcadeClock.resume(at: hostTime) }
+            if let paused = alignmentPausedAt, let start = roundStart, clearedAt == nil {
+                roundStart = start.addingTimeInterval(date.timeIntervalSince(paused))
+            }
+            alignmentPausedAt = nil
+        } else {
+            if game.isArcade { arcadeClock.pause(at: hostTime) }
+            if alignmentPausedAt == nil { alignmentPausedAt = date }
+        }
+    }
+
     func recordBorderline() {
-        guard isPlaying, alignmentStatus == .ready, clearedAt == nil else { return }
+        guard isPlaying, !gameMenuPresented, alignmentStatus == .ready, clearedAt == nil else { return }
         let token = UUID(); borderlineToken = token
         borderlineNotice = game.isArcade ? "Edge hit · aim inside the target"
             : game == .brickBlast ? "Edge hit · aim inside a brick" : "Borderline · aim farther inside the box"
@@ -472,7 +488,7 @@ final class WallTargetsModel: ObservableObject {
 
     /// A tentative contact never changes the score, hit map, sound or round end.
     func showContactPreview(_ impact: WallImpactDetector.Impact?) {
-        let allowed = isPlaying && !sessionEnded && calibration == .ready
+        let allowed = isPlaying && !gameMenuPresented && !sessionEnded && calibration == .ready
             && (alignmentStatus == .ready || alignmentStatus == .obscured)
         let next = allowed ? impact : nil
         guard next != contactPreview else { return }
@@ -570,7 +586,7 @@ final class WallTargetsModel: ObservableObject {
     @discardableResult
     func startPlay(at date: Date = Date(), hostTime: Double = ProcessInfo.processInfo.systemUptime,
                    seed: UInt64 = UInt64.random(in: 1...UInt64(UInt32.max))) -> Bool {
-        guard !arcadeSetupGuidePresented, gameScreen == .board, !sessionEnded, clearedAt == nil, calibration == .ready, alignmentStatus == .ready,
+        guard !arcadeSetupGuidePresented, !gameMenuPresented, gameScreen == .board, !sessionEnded, clearedAt == nil, calibration == .ready, alignmentStatus == .ready,
               mappingReport?.passed == true, !checkingMapping,
               wallReference != nil, referenceBox == nil else { return false }
         countdown = nil
@@ -593,6 +609,7 @@ final class WallTargetsModel: ObservableObject {
     func pause() {
         arcadeClock.pause(at: ProcessInfo.processInfo.systemUptime)
         isPlaying = false
+        gameMenuPresented = false
         contactPreview = nil
         showingGo = false
         goToken = UUID()
@@ -661,7 +678,7 @@ final class WallTargetsModel: ObservableObject {
     /// render this state, so connecting a projector cannot run the game twice.
     @discardableResult
     func tickArcade(at date: Date = Date(), hostTime: Double = ProcessInfo.processInfo.systemUptime) -> [WallArcadeCue] {
-        guard game.isArcade, isPlaying, alignmentStatus == .ready else { return [] }
+        guard game.isArcade, isPlaying, !gameMenuPresented, alignmentStatus == .ready else { return [] }
         let before = arcadeEvents.count, time = arcadeTime(at: hostTime)
         if var state = memory { state.advance(at: time); if state != memory { memory = state } }
         if var state = meteors { state.advance(at: time); if state != meteors { meteors = state } }
@@ -674,7 +691,7 @@ final class WallTargetsModel: ObservableObject {
 
     private func acceptArcade(_ impact: WallImpactDetector.Impact, at date: Date, hostTime: Double,
                               onScored: (Bool) -> Void) -> Bool {
-        guard gameScreen == .board, isPlaying, !sessionEnded, calibration == .ready, alignmentStatus == .ready,
+        guard gameScreen == .board, isPlaying, !gameMenuPresented, !sessionEnded, calibration == .ready, alignmentStatus == .ready,
               impact.t.isFinite, impact.u.isFinite, impact.v.isFinite, impact.t <= hostTime,
               hostTime - impact.t <= 1.6, lastAcceptedContactTime.map({ impact.t > $0 }) ?? true,
               let contact = arcadeClock.time(at: impact.t) else { return false }

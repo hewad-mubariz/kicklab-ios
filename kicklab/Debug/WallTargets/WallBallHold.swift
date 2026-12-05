@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || WALL_ARCADE
 import Foundation
 
 /// Shared steady-ball evidence for wall games and goal setup. Coordinates and

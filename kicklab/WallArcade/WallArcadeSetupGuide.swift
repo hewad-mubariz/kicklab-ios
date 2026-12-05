@@ -1,4 +1,4 @@
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
 import AVFoundation
 import SwiftUI
 
@@ -56,11 +56,11 @@ struct WallArcadeSetupGuide: View {
                 }
                 .safeAreaInset(edge:.bottom,spacing:0) {
                     HStack {
-                        if step>0 { Button("Back") { changeStep(step-1) }.buttonStyle(.glass).tint(.white) }
+                        if step>0 { Button("Back") { changeStep(step-1) }.appGlassButtonStyle().tint(.white) }
                         Spacer()
                         Button(step == 0 ? "Check camera":step == 1 ? "Next":returnsToGame ? "Back to game":"Back to games") {
                             if step<2 { changeStep(step+1) } else { dismiss() }
-                        }.buttonStyle(.glassProminent).tint(WallArcadeStyle.lime).foregroundStyle(TrainingHomeStyle.buttonInk)
+                        }.appGlassButtonStyle(prominent: true).tint(WallArcadeStyle.lime).foregroundStyle(TrainingHomeStyle.buttonInk)
                             .accessibilityIdentifier("arcade-setup-next")
                     }.padding(.horizontal,22).padding(.vertical,10).background(WallArcadeStyle.background)
                 }
@@ -112,7 +112,7 @@ struct WallArcadeSetupGuide: View {
                     WallArcadeCameraView(camera:camera).aspectRatio(16/9,contentMode:.fit).frame(maxHeight:170)
                         .overlay(alignment:.bottomTrailing) {
                             Button("Hide camera",systemImage:"eye.slash") { preview=false }
-                                .labelStyle(.iconOnly).buttonStyle(.glass).tint(.white).padding(10)
+                                .labelStyle(.iconOnly).appGlassButtonStyle().tint(.white).padding(10)
                                 .accessibilityIdentifier("arcade-hide-camera")
                         }
                 } else {
@@ -122,7 +122,7 @@ struct WallArcadeSetupGuide: View {
                             Image(systemName:"camera.viewfinder").font(.system(size:40)).foregroundStyle(WallArcadeStyle.lime)
                             Text("See what your phone sees").font(.headline)
                             Button("View camera") { preview=true }
-                                .buttonStyle(.glassProminent).tint(WallArcadeStyle.lime).foregroundStyle(TrainingHomeStyle.buttonInk)
+                                .appGlassButtonStyle(prominent: true).tint(WallArcadeStyle.lime).foregroundStyle(TrainingHomeStyle.buttonInk)
                                 .accessibilityIdentifier("arcade-view-camera")
                         }.padding(16)
                     }.aspectRatio(16/9,contentMode:.fit).frame(maxHeight:170)
@@ -153,7 +153,7 @@ struct WallArcadeSetupGuide: View {
                     Text("A cable gives the quickest feedback.").foregroundStyle(.white.opacity(0.65))
                 }
                 Button("Test display delay",systemImage:"timer") { openDelayTest() }
-                    .buttonStyle(.glass).tint(.white).accessibilityIdentifier("arcade-open-delay-test")
+                    .appGlassButtonStyle().tint(.white).accessibilityIdentifier("arcade-open-delay-test")
             } else if step == 1 {
                 Text("FIT THE WHOLE WALL.").font(WallArcadeStyle.display(32))
                 Text(model.projectorConnected
@@ -173,7 +173,7 @@ struct WallArcadeSetupGuide: View {
                 if model.hasReusableSetup {
                     Label("A previous ball hold is available",systemImage:"checkmark.circle").foregroundStyle(WallArcadeStyle.lime)
                     Button("I moved the setup / changed the ball") { model.invalidateCalibration() }
-                        .font(.caption.bold()).buttonStyle(.glass).tint(.white)
+                        .font(.caption.bold()).appGlassButtonStyle().tint(.white)
                         .accessibilityIdentifier("arcade-reset-setup")
                 }
                 Text("Leaving the arcade or interrupting the camera requires setup again.")
@@ -231,7 +231,7 @@ struct WallArcadeCameraView: View {
                     if AVCaptureDevice.authorizationStatus(for:.video) == .denied {
                         Button("Open Settings") {
                             if let url=URL(string:UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
-                        }.buttonStyle(.glass).tint(.white)
+                        }.appGlassButtonStyle().tint(.white)
                     }
 #endif
                 }.padding(16)

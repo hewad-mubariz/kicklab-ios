@@ -112,5 +112,67 @@ import XCTest
         XCTAssertFalse(model.hasReusableSetup)
         XCTAssertFalse(model.startPlay())
     }
+
+    func testGameMenuFreezesEveryGameWithoutDiscardingTheRoundOrSetup() {
+        let start=Date(timeIntervalSince1970:100)
+        for game in WallGame.allCases {
+            let model=prepared()
+            model.showGameIntro()
+            XCTAssertTrue(model.selectGame(game,preservingSetup:true))
+            XCTAssertTrue(model.beginGameSetup(reusingSetup:true))
+            model.applyAlignment(.init(status:.ready,corners:corners,revision:1),at:start,hostTime:100)
+            XCTAssertTrue(model.startPlay(at:start,hostTime:100,seed:17))
+            model.setGameMenuPresented(true,at:start.addingTimeInterval(2),hostTime:102)
+            let memory=model.memory, meteors=model.meteors
+            XCTAssertEqual(model.timerStatus,"PAUSED",game.rawValue)
+            XCTAssertFalse(model.needsGameplayInference)
+            XCTAssertTrue(model.tickArcade(at:start.addingTimeInterval(20),hostTime:120).isEmpty)
+            XCTAssertEqual(model.memory,memory)
+            XCTAssertEqual(model.meteors,meteors)
+            XCTAssertEqual(model.elapsed(at:start.addingTimeInterval(20)),2,accuracy:0.001)
+            if game.isArcade { XCTAssertEqual(model.arcadeTime(at:120),2,accuracy:0.001) }
+            // Fresh alignment must not resume time while the menu is still open.
+            model.applyAlignment(.init(status:.ready,corners:corners,revision:2),at:start.addingTimeInterval(20),hostTime:120)
+            XCTAssertEqual(model.elapsed(at:start.addingTimeInterval(25)),2,accuracy:0.001)
+            model.setGameMenuPresented(false,at:start.addingTimeInterval(30),hostTime:130)
+            XCTAssertEqual(model.elapsed(at:start.addingTimeInterval(33)),5,accuracy:0.001)
+            if game.isArcade { XCTAssertEqual(model.arcadeTime(at:133),5,accuracy:0.001) }
+            XCTAssertTrue(model.hasReusableSetup)
+            XCTAssertFalse(model.sessionEnded)
+            XCTAssertEqual(model.gameScreen,.board)
+        }
+    }
+
+    func testClosingMenuWhileViewIsBlockedWaitsForAlignmentAndPreservesScore() {
+        let model=prepared(), start=Date(timeIntervalSince1970:100)
+        XCTAssertTrue(model.startPlay(at:start,hostTime:100))
+        XCTAssertTrue(model.record(box:1,u:0.5,v:0.5,at:start.addingTimeInterval(1)))
+        model.applyAlignment(.init(status:.obscured,corners:corners,revision:2),at:start.addingTimeInterval(2),hostTime:102)
+        model.setGameMenuPresented(true,at:start.addingTimeInterval(5),hostTime:105)
+        XCTAssertFalse(model.record(box:2,u:1.5,v:0.5,at:start.addingTimeInterval(6)))
+        model.setGameMenuPresented(false,at:start.addingTimeInterval(10),hostTime:110)
+        XCTAssertEqual(model.elapsed(at:start.addingTimeInterval(15)),2,accuracy:0.001)
+        XCTAssertEqual(model.boxesHit,[1])
+        model.applyAlignment(.init(status:.ready,corners:corners,revision:3),at:start.addingTimeInterval(20),hostTime:120)
+        XCTAssertEqual(model.elapsed(at:start.addingTimeInterval(23)),5,accuracy:0.001)
+        XCTAssertTrue(model.record(box:2,u:1.5,v:0.5,at:start.addingTimeInterval(23)))
+        XCTAssertEqual(model.boxesHit,[1,2])
+    }
+
+    func testEndingFromMenuFreezesFinalTimeAndNewRoundResetsControls() {
+        let model=prepared(), start=Date(timeIntervalSince1970:100)
+        XCTAssertTrue(model.startPlay(at:start,hostTime:100))
+        model.setGameMenuPresented(true,at:start.addingTimeInterval(3),hostTime:103)
+        model.finishSession(at:start.addingTimeInterval(20),hostTime:120)
+        XCTAssertEqual(model.elapsed(at:start.addingTimeInterval(40)),3,accuracy:0.001)
+        XCTAssertFalse(model.gameMenuPresented)
+        XCTAssertTrue(model.sessionEnded)
+        model.nextRoundCountdown=1
+        XCTAssertTrue(model.beginGameSetup(reusingSetup:true))
+        XCTAssertNil(model.nextRoundCountdown)
+        XCTAssertFalse(model.gameMenuPresented)
+        XCTAssertFalse(model.sessionEnded)
+        XCTAssertFalse(model.startPlay(),"An automatic rematch must still recheck the wall")
+    }
 }
 #endif

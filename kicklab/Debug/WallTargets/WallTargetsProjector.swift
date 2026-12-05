@@ -1,4 +1,4 @@
-#if DEBUG && BALL_DETECTION_DEBUG
+#if (DEBUG && BALL_DETECTION_DEBUG) || WALL_ARCADE
 import SwiftUI
 import UIKit
 
@@ -17,10 +17,12 @@ struct WallTargetsBoard: View {
     var startEnabled = true
     var startStatus: String? = nil
     var showsGameScreens = true
+    var showsPauseMenuNotice = true
     var runtime: WallRuntimeSample? = nil
     @State private var flashing: UUID?
     @State private var bursts: [WallTargetsModel.Hit] = []
     @State private var finishingBurst = false
+    @State private var alignmentNeedsHelp = false
 
     static let hitColor = Color(red: 0, green: 1, blue: 0.35)
     /// Space around the board on every side, as a fraction of the screen's width and
@@ -60,6 +62,14 @@ struct WallTargetsBoard: View {
                 bursts.removeAll { $0.id == id }
                 if flashing == id { flashing = nil; finishingBurst = false }
             }
+        }
+        .task(id:model.isPlaying && model.alignmentStatus != .ready) {
+            alignmentNeedsHelp=false
+            guard model.isPlaying, model.alignmentStatus != .ready else { return }
+            // A shot can hide a dot briefly. Only interrupt the view when the
+            // player needs to move, rather than flashing this cue on every kick.
+            do { try await Task.sleep(for:.milliseconds(800)) } catch { return }
+            alignmentNeedsHelp=true
         }
     }
 
@@ -170,16 +180,53 @@ struct WallTargetsBoard: View {
                         Text(model.mappingFailed ? "BOARD CHECK NEEDS A RETRY" : model.focusFailed ? "FOCUS NEEDS A RETRY" : (model.referenceFailed ? "REPEAT BALL SETUP" : "ALIGN THE BOARD")).font(.system(size: h * 0.06, weight: .heavy))
                         Text(model.mappingFailed ? "Keep the phone still and the whole board visible" : model.focusFailed ? "Keep the phone still and stand clear of the wall" : (model.referenceFailed ? "Touch the wall with the ball at the centre ring" : "Keep all four white dots in the camera"))
                             .font(.system(size: h * 0.035, weight: .medium))
-                        Text("Tap the phone to retry")
+                        Text(setupRetryHint)
                             .font(.system(size: h * 0.04, weight: .bold))
                     }
                     .foregroundStyle(.white).padding(h * 0.04)
                     .background(.black.opacity(0.95), in: RoundedRectangle(cornerRadius: h * 0.03))
                     .position(x: rect.midX, y: rect.midY)
                 }
+                if model.isPlaying && (model.gameMenuPresented ? showsPauseMenuNotice : alignmentNeedsHelp && model.alignmentStatus != .ready) {
+                    VStack(spacing:h * 0.018) {
+                        Image(systemName:model.gameMenuPresented ? "pause.fill" : "viewfinder")
+                            .font(.system(size:h * 0.055,weight:.semibold))
+                        Text(model.gameMenuPresented ? "GAME PAUSED" : model.alignmentStatus == .shifted ? "HOLD STILL" : "CLEAR THE VIEW")
+                            .font(.system(size:h * 0.065,weight:.heavy,design:.rounded))
+                        Text(model.gameMenuPresented ? "Resume on the phone when you're ready."
+                            : "Step aside so the camera can see all four corner dots.")
+                            .font(.system(size:h * 0.03,weight:.medium))
+                        if !model.gameMenuPresented {
+                            Text("Your score is safe. Play resumes automatically.")
+                                .font(.system(size:h * 0.026)).foregroundStyle(.white.opacity(0.65))
+                        }
+                    }
+                    .multilineTextAlignment(.center).foregroundStyle(.white)
+                    .padding(h * 0.04).frame(maxWidth:rect.width * 0.9)
+                    .background(.black.opacity(0.94),in:RoundedRectangle(cornerRadius:h * 0.035))
+                    .position(x:rect.midX,y:rect.midY)
+                    .allowsHitTesting(false)
+                    .accessibilityIdentifier("arcade-paused-cue")
+                }
             }
         }
         .ignoresSafeArea()
+    }
+
+    private var setupRetryHint: String {
+#if WALL_ARCADE
+        "Tap the phone for setup controls"
+#else
+        "Tap the phone to retry"
+#endif
+    }
+
+    private var menuHint: String {
+#if WALL_ARCADE
+        "Tap for the game menu"
+#else
+        "Long-press to stop and save"
+#endif
     }
 
     private func brickBursts(in rect: CGRect) -> some View {
@@ -208,7 +255,8 @@ struct WallTargetsBoard: View {
         if model.checkingMapping { return "Stand aside · keep the whole board clear" }
         if model.mappingFailed { return model.notice ?? "Tap the phone to retry the board check" }
         if model.sessionEnded {
-            return model.recordingState.message + " · long-press for settings"
+            return model.nextRoundCountdown.map { "Next round in \($0) · tap the phone for the menu" }
+                ?? model.recordingState.message
         }
         if model.contactPreview != nil {
             return model.alignmentStatus == .obscured
@@ -222,7 +270,7 @@ struct WallTargetsBoard: View {
             ?? model.borderlineNotice ?? model.notice
             ?? (model.isPlaying ? (model.game.isArcade ? arcadeInstruction : model.game == .brickBlast
                 ? "Smash the wall · hit a joint to break more"
-                : "\(6 - model.boxesHit.count) left · any order · long-press to stop and save") : "Long-press to stop and save")
+                : "\(6 - model.boxesHit.count) left · any order · \(menuHint)") : menuHint)
     }
 
     private var arcadeInstruction: String {
@@ -594,6 +642,23 @@ private struct WallTargetsImpactMarker: View {
     }
 }
 
+#if WALL_ARCADE
+struct WallArcadeProjector: View {
+    @ObservedObject private var model = WallTargetsModel.shared
+    @ObservedObject private var delayTest = WallArcadeDisplayDelay.shared
+
+    var body: some View {
+        if model.arcadePresented && model.arcadeSetupGuidePresented && delayTest.presented {
+            WallArcadeDelaySurface(test:delayTest).ignoresSafeArea()
+        } else if model.arcadePresented && model.arcadeSetupGuidePresented {
+            WallArcadeFramingBoard()
+        } else if !model.arcadePresented || model.gameScreen == .intro {
+            WallArcadeProjectorWelcome()
+        } else { WallTargetsBoard(model:model) }
+    }
+}
+#endif
+
 /// Window on the AirPlay / HDMI screen. While the phone mirrors to the
 /// projector, iOS hands this app a non-interactive external-display scene and
 /// shows this window instead of a copy of the phone screen.
@@ -603,9 +668,13 @@ final class WallTargetsProjectorScene: NSObject, UIWindowSceneDelegate {
     func scene(_ scene: UIScene, willConnectTo session: UISceneSession, options: UIScene.ConnectionOptions) {
         guard let scene = scene as? UIWindowScene else { return }
         let window = UIWindow(windowScene: scene)
-        window.frame = scene.effectiveGeometry.coordinateSpace.bounds
+        window.frame = scene.coordinateSpace.bounds
         WallTargetsModel.shared.setProjectorConnected(true)
+#if BALL_DETECTION_DEBUG
         window.rootViewController = UIHostingController(rootView: WallGamesProjectorRoot())
+#else
+        window.rootViewController = UIHostingController(rootView: WallArcadeProjector())
+#endif
         self.window = window
         // Keep input and accessibility focus on the phone.
         window.isHidden = false
@@ -627,7 +696,7 @@ final class WallTargetsProjectorScene: NSObject, UIWindowSceneDelegate {
 
     private func resizeToDisplay(_ scene:UIWindowScene) {
         window?.frame=scene.screen.bounds
-        NSLog("WALL_PROJECTOR_GEOMETRY %@", "scene=\(scene.effectiveGeometry.coordinateSpace.bounds) screen=\(scene.screen.bounds)")
+        NSLog("WALL_PROJECTOR_GEOMETRY %@", "scene=\(scene.coordinateSpace.bounds) screen=\(scene.screen.bounds)")
     }
 
     private func selectDisplayMode(_ scene: UIWindowScene) {
@@ -636,9 +705,10 @@ final class WallTargetsProjectorScene: NSObject, UIWindowSceneDelegate {
         let modes=scene.screen.availableModes.filter { $0.size.width*$0.size.height <= 1920*1080 }
         if let mode=modes.max(by:{ $0.size.width*$0.size.height < $1.size.width*$1.size.height })
             ?? scene.screen.preferredMode { scene.screen.currentMode=mode }
-        NSLog("WALL_PROJECTOR %@", "scene=\(scene.effectiveGeometry.coordinateSpace.bounds) screen=\(scene.screen.bounds) current=\(String(describing:scene.screen.currentMode?.size)) modes=\(scene.screen.availableModes.map(\.size))")
+        NSLog("WALL_PROJECTOR %@", "scene=\(scene.coordinateSpace.bounds) screen=\(scene.screen.bounds) current=\(String(describing:scene.screen.currentMode?.size)) modes=\(scene.screen.availableModes.map(\.size))")
     }
 
+    @available(iOS 26.0, *)
     func windowScene(_ windowScene: UIWindowScene, didUpdateEffectiveGeometry previousEffectiveGeometry: UIWindowScene.Geometry) {
         resizeToDisplay(windowScene)
     }
@@ -653,7 +723,11 @@ final class WallTargetsProjectorScene: NSObject, UIWindowSceneDelegate {
 /// Routes external-display scenes to the projector window and lets the wall
 /// screen lock itself to landscape while the rest of the debug app stays portrait.
 final class WallTargetsAppDelegate: NSObject, UIApplicationDelegate {
+#if BALL_DETECTION_DEBUG
     static var orientations: UIInterfaceOrientationMask = .portrait
+#else
+    static var orientations: UIInterfaceOrientationMask = .allButUpsideDown
+#endif
 
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {

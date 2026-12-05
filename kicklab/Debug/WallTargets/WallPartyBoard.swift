@@ -1,4 +1,4 @@
-#if DEBUG && BALL_DETECTION_DEBUG
+#if (DEBUG && BALL_DETECTION_DEBUG) || WALL_ARCADE
 import SwiftUI
 
 extension WallPartyPlayer {
@@ -288,7 +288,7 @@ struct WallPartyHUD: View {
     @ObservedObject var model: WallTargetsModel
     let height: CGFloat
     var body: some View {
-        TimelineView(.animation(minimumInterval: 0.1, paused: !model.isPlaying || model.alignmentStatus != .ready)) { _ in
+        TimelineView(.animation(minimumInterval: 0.1, paused: !model.isPlaying || model.gameMenuPresented || model.alignmentStatus != .ready)) { _ in
             let time = model.arcadeTime(), switching = time < model.partyReadyAt
             if model.game == .crossCircle {
                 crossCircleHeader(switching: switching)
@@ -312,7 +312,7 @@ struct WallPartyHUD: View {
     }
 
     private func crossCircleHeader(switching: Bool) -> some View {
-        let paused = model.alignmentStatus != .ready
+        let paused = model.gameMenuPresented || model.alignmentStatus != .ready
         let title = model.partyFinished ? model.partyResultTitle
             : paused ? "HOLD ON" : switching ? "GET READY" : "YOUR TURN"
         return HStack(spacing: height * 0.025) {

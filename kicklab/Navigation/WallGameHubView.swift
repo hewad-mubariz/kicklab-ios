@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// The consolidated Wall Games preview opens the existing arcade runtime.
-/// Other configurations retain the release placeholder until qualification.
 struct WallGameHubView: View {
     var onClose: () -> Void = {}
     @Environment(\.colorScheme) private var scheme
@@ -10,6 +8,8 @@ struct WallGameHubView: View {
     var body: some View {
 #if WALL_GAMES_PREVIEW
         WallTargetsView(onClose: onClose)
+#elseif WALL_ARCADE
+        WallArcadeTab(onClose: onClose)
 #else
         ScrollView {
             VStack(alignment: .leading, spacing: 24) {

@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || WALL_ARCADE
 import Foundation
 
 /// Do not equate the initial `isAdjustingFocus == false` with a finished focus

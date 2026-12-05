@@ -1,4 +1,4 @@
-#if DEBUG && BALL_DETECTION_DEBUG
+#if (DEBUG && BALL_DETECTION_DEBUG) || WALL_ARCADE
 import MetalKit
 import SwiftUI
 import OSLog

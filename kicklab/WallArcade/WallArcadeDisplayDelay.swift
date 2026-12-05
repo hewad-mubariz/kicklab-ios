@@ -1,4 +1,4 @@
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
 import Combine
 import QuartzCore
 import SwiftUI
@@ -145,17 +145,17 @@ struct WallArcadeDelayControls: View {
             Button("Measure with camera", systemImage: "camera.metering.center.weighted") {
                 test.stop()
                 benchmark.open(camera: camera)
-            }.buttonStyle(.glassProminent).tint(WallArcadeStyle.lime).foregroundStyle(TrainingHomeStyle.buttonInk)
+            }.appGlassButtonStyle(prominent: true).tint(WallArcadeStyle.lime).foregroundStyle(TrainingHomeStyle.buttonInk)
                 .accessibilityIdentifier("arcade-benchmark-open")
             Text("Get 12 measured flashes and saved timing evidence using this phone’s rear camera.")
                 .font(.caption).foregroundStyle(.white.opacity(0.75))
             HStack(spacing: 12) {
                 Button("Tap to flash", systemImage: "hand.tap") { test.start(.tap) }
-                    .buttonStyle(.glassProminent).tint(WallArcadeStyle.lime).foregroundStyle(TrainingHomeStyle.buttonInk)
+                    .appGlassButtonStyle(prominent: true).tint(WallArcadeStyle.lime).foregroundStyle(TrainingHomeStyle.buttonInk)
                     .accessibilityIdentifier("arcade-delay-flash")
                 Button(test.running ? "Stop" : "Run 10 seconds", systemImage: test.running ? "stop.fill" : "play.fill") {
                     if test.running { test.stop() } else { test.start(.sequence) }
-                }.buttonStyle(.glass).tint(.white).accessibilityIdentifier("arcade-delay-run")
+                }.appGlassButtonStyle().tint(.white).accessibilityIdentifier("arcade-delay-run")
             }
             Text("Tap and watch both screens flash. For a closer comparison, run the 10-second test and film both screens together with another phone.")
             Text("Pause that video while the clocks are running. Phone time minus wall time estimates the wall’s extra delay. Repeat with the cable.")

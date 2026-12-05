@@ -1,4 +1,4 @@
-#if DEBUG && BALL_DETECTION_DEBUG
+#if (DEBUG && BALL_DETECTION_DEBUG) || WALL_ARCADE
 import SwiftUI
 
 /// The phone and external display share the same game presentation. Only the
@@ -67,7 +67,8 @@ struct WallTargetsGameScreen: View {
                     VStack(alignment: .trailing, spacing: h * 0.006) {
                         Text(results ? model.recordingState.message : "Fixed phone · clear corner dots")
                             .foregroundStyle(results && model.recordingState == .saved ? gold : .white)
-                        Text(startStatus ?? (results ? "Setup and alignment pauses excluded from time." : "Setup first, then 3 · 2 · 1 · GO"))
+                        Text(model.nextRoundCountdown.map { _ in "Tap the phone for the game menu" }
+                            ?? startStatus ?? (results ? "Setup and alignment pauses excluded from time." : "Setup first, then 3 · 2 · 1 · GO"))
                             .foregroundStyle(.white.opacity(0.6))
                     }
                     .font(.system(size: h * 0.022, weight: .medium))
@@ -334,8 +335,9 @@ struct WallTargetsGameScreen: View {
                 .disabled(!enabled)
                 .accessibilityIdentifier("wall-game-start")
             } else {
-                Label(enabled ? (results ? "Play again on your phone" : "Start on your phone") : title,
-                      systemImage: "iphone")
+                Label(model.nextRoundCountdown.map { "Next round in \($0)" }
+                    ?? (enabled ? (results ? "Play again on your phone" : "Start on your phone") : title),
+                      systemImage: model.nextRoundCountdown == nil ? "iphone" : "arrow.clockwise")
                     .font(.system(size: h * 0.026, weight: .bold))
                     .foregroundStyle(cyan)
             }

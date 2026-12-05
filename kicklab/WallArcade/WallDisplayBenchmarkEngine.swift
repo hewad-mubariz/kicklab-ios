@@ -1,4 +1,4 @@
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
 import Foundation
 
 nonisolated struct WallDelayObservation: Codable, Sendable {

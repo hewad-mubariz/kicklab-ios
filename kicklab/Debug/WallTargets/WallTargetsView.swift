@@ -11,22 +11,7 @@ struct WallTargetsView: View {
     var onClose: (() -> Void)? = nil
     @ObservedObject private var model = WallTargetsModel.shared
     @ObservedObject private var penalties = VirtualPenaltyPresentation.shared
-    @StateObject private var camera = WallTargetsCamera(onImpact: { impact in
-        let model = WallTargetsModel.shared
-        let eventCount = model.arcadeEvents.count
-        let accepted = model.accept(impact) { cleared in
-            guard !model.game.isArcade else { return }
-            WallTargetsFeedback.shared.play(cleared: cleared, game: model.game,
-                remainingHealth: model.game == .brickBlast
-                    ? (model.lastHit?.brickDamage.contains(where: \.shattered) == true ? 0 : 1) : 0,
-                brokenBricks: model.lastHit?.brickDamage.filter(\.shattered).count ?? 0)
-        }
-        if let cue = model.arcadeEvents.dropFirst(eventCount).compactMap(\.cue).last {
-            WallTargetsFeedback.shared.play(cue)
-        }
-        return accepted
-    }, onAlignment: { WallTargetsModel.shared.applyAlignment($0) },
-       onContactPreview: { WallTargetsModel.shared.showContactPreview($0) },
+    @StateObject private var camera = WallTargetsCamera.forWallGames(
        onPhysicalBall: { sample,time in
            let p=VirtualPenaltyPresentation.shared
            guard p.active,p.realBallTest else { return nil }
@@ -512,36 +497,6 @@ private struct WallTargetsWarpedBoard: View {
         m.m12 = h[3]; m.m22 = h[4]; m.m42 = h[5]
         m.m14 = h[6]; m.m24 = h[7]; m.m44 = 1
         return m
-    }
-}
-
-struct WallTargetsPreview: UIViewRepresentable {
-    let session: AVCaptureSession
-
-    func makeUIView(context: Context) -> PreviewView {
-        let view = PreviewView()
-        view.previewLayer.session = session
-        view.previewLayer.videoGravity = .resizeAspect   // whole analysed frame, so taps map 1:1
-        return view
-    }
-
-    func updateUIView(_ view: PreviewView, context: Context) { view.setNeedsLayout() }
-
-    static func dismantleUIView(_ view: PreviewView, coordinator: ()) {
-        view.previewLayer.session = nil
-    }
-
-    final class PreviewView: UIView {
-        override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
-        var previewLayer: AVCaptureVideoPreviewLayer { layer as! AVCaptureVideoPreviewLayer }
-
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            // Same unrotated landscape frame as the analysed buffers.
-            if let connection = previewLayer.connection, connection.isVideoRotationAngleSupported(0) {
-                connection.videoRotationAngle = 0
-            }
-        }
     }
 }
 #endif

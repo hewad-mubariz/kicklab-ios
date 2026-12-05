@@ -1,15 +1,20 @@
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
 import XCTest
 import UIKit
 @testable import kicklab
 
 @MainActor final class WallArcadeProductTests: XCTestCase {
-    func testReleaseCatalogueKeepsTopBinsAndHidesGoalDuelAndExperiments() {
+    func testCatalogueOnlyOffersTheSupportedGames() {
         let ids=WallArcadeGame.all.map(\.id)
-        XCTAssertEqual(ids.count,9)
-        XCTAssertEqual(Set(ids).count,9)
-        XCTAssertFalse(ids.contains(WallGame.goalDuel.rawValue))
+#if WALL_GAMES_PREVIEW
+        XCTAssertEqual(ids.count, 9)
         XCTAssertTrue(ids.contains("top-bins"))
+#else
+        XCTAssertEqual(ids.count, 8)
+        XCTAssertFalse(ids.contains("top-bins"))
+#endif
+        XCTAssertEqual(Set(ids).count, ids.count)
+        XCTAssertFalse(ids.contains(WallGame.goalDuel.rawValue))
         XCTAssertFalse(ids.contains("find-space"))
         XCTAssertFalse(ids.contains("virtual-penalties"))
         XCTAssertEqual(WallArcadeGame.all.filter(\.twoPlayers).count,4)

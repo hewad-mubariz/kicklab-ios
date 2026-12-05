@@ -1,4 +1,4 @@
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
 import SwiftUI
 
 /// Explicit first-release catalogue. Goal Duel, the experimental 3D keeper and
@@ -10,10 +10,16 @@ struct WallArcadeGame: Identifiable {
     var subtitle: String { game?.subtitle ?? "Find the corners. Make all five count." }
     var instructions: String { game?.instructions ?? "Five shots at the goal corners. Upper rings score 100; lower rings score 50." }
     var twoPlayers: Bool { game?.isParty == true }
-    static let all: [Self] = [.init(game: .brickBlast), .init(game: .clearTheWall),
-        .init(game: .memoryStrike), .init(game: .meteorDefence), .init(game: nil),
-        .init(game: .crossCircle), .init(game: .fourInRow),
-        .init(game: .territoryDuel), .init(game: .copyMyShot)]
+    static let all: [Self] = {
+        var games = [Self(game: .brickBlast), Self(game: .clearTheWall),
+                     Self(game: .memoryStrike), Self(game: .meteorDefence)]
+#if WALL_GAMES_PREVIEW
+        games.append(Self(game: nil)) // Top Bins uses the separate goal simulation.
+#endif
+        games += [Self(game: .crossCircle), Self(game: .fourInRow),
+                  Self(game: .territoryDuel), Self(game: .copyMyShot)]
+        return games
+    }()
 }
 
 enum WallArcadeStyle {

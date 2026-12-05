@@ -1,4 +1,4 @@
-#if DEBUG && BALL_DETECTION_DEBUG
+#if (DEBUG && BALL_DETECTION_DEBUG) || WALL_ARCADE
 import SwiftUI
 
 struct WallArcadeBoard: View {
@@ -7,7 +7,7 @@ struct WallArcadeBoard: View {
         // Only the small moving scene draws at 30 fps. Rules tick once on the
         // phone, and the skyline has no time uniform or background simulation.
         TimelineView(.animation(minimumInterval: model.game == .crossCircle ? 0.1 : 1.0 / 30,
-                                paused: !model.isPlaying || model.alignmentStatus != .ready)) { _ in
+                                paused: !model.isPlaying || model.gameMenuPresented || model.alignmentStatus != .ready)) { _ in
             let time = model.arcadeTime()
             if let memory = model.memory { WallMemoryBoard(state: memory, time: time) }
             else if let meteors = model.meteors { WallMeteorBoard(state: meteors, time: time) }

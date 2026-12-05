@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || WALL_ARCADE
 import Foundation
 
 /// Cosmetic motion estimate. Never used by the contact gates or damage rules.

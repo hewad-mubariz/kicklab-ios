@@ -1,4 +1,4 @@
-#if DEBUG && BALL_DETECTION_DEBUG
+#if (DEBUG && BALL_DETECTION_DEBUG) || WALL_ARCADE
 import AVFoundation
 import Combine
 import CoreGraphics
@@ -125,7 +125,7 @@ nonisolated final class WallTargetsCamera: NSObject, ObservableObject,
     private var focusDiagnostics: [String: Any] = [:]
     private var wantsCaptureRest = false
     private var framingPreviewOnly = false
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
     // Owned by the camera processing queue; never runs alongside ball inference.
     private var delayProbe: (@MainActor @Sendable (WallDelayObservation) -> Void)?
     private var delayProbePoint = CGPoint(x: 0.5, y: 0.5)
@@ -142,6 +142,29 @@ nonisolated final class WallTargetsCamera: NSObject, ObservableObject,
         self.onAlignment = onAlignment
         self.onContactPreview = onContactPreview
         self.onPhysicalBall = onPhysicalBall
+    }
+
+    @MainActor
+    static func forWallGames(
+        onPhysicalBall: @escaping @MainActor (PhysicalBallSample?, Double) -> PhysicalKeeperTelemetry? = { _, _ in nil }
+    ) -> WallTargetsCamera {
+        WallTargetsCamera(onImpact: { impact in
+            let model = WallTargetsModel.shared
+            let eventCount = model.arcadeEvents.count
+            let accepted = model.accept(impact) { cleared in
+                guard !model.game.isArcade else { return }
+                WallTargetsFeedback.shared.play(cleared: cleared, game: model.game,
+                    remainingHealth: model.game == .brickBlast
+                        ? (model.lastHit?.brickDamage.contains(where: \.shattered) == true ? 0 : 1) : 0,
+                    brokenBricks: model.lastHit?.brickDamage.filter(\.shattered).count ?? 0)
+            }
+            if let cue = model.arcadeEvents.dropFirst(eventCount).compactMap(\.cue).last {
+                WallTargetsFeedback.shared.play(cue)
+            }
+            return accepted
+        }, onAlignment: { WallTargetsModel.shared.applyAlignment($0) },
+           onContactPreview: { WallTargetsModel.shared.showContactPreview($0) },
+            onPhysicalBall: onPhysicalBall)
     }
 
     /// Read-only camera review, enabled solely by the explicit debug launch flag.
@@ -361,6 +384,7 @@ nonisolated final class WallTargetsCamera: NSObject, ObservableObject,
                         detector = loaded
                     }
                     writeDetectorStartup(state: "ready")
+#if DEBUG
                     if ProcessInfo.processInfo.arguments.contains("--wall-pixel-benchmark") {
                         Task.detached(priority: .userInitiated) {
                             let folder = WallTargetsRecorder.root.deletingLastPathComponent().appendingPathComponent("WallPixelBenchmark")
@@ -371,6 +395,7 @@ nonisolated final class WallTargetsCamera: NSObject, ObservableObject,
                             }
                         }
                     }
+#endif
                     publish(status: "Watching for hits", request: next)
                     Task { @MainActor [weak self] in
                         guard let self, self.request === next, !next.isCancelled else { return }
@@ -470,9 +495,10 @@ nonisolated final class WallTargetsCamera: NSObject, ObservableObject,
     @MainActor
     func setFramingPreview(_ enabled: Bool) {
         setCaptureResting(!enabled, previewOnly: enabled)
+        if enabled { start() }
     }
 
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
     @MainActor func setDelayProbe(at point: CGPoint,
         receive: (@MainActor @Sendable (WallDelayObservation) -> Void)?) {
         queue.async { [self] in
@@ -918,7 +944,7 @@ nonisolated final class WallTargetsCamera: NSObject, ObservableObject,
         recordingSince = nil
         queue.async { [self] in
             finishRecording()
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
             delayProbe = nil
             restoreDelayExposure()
 #endif
@@ -1055,7 +1081,7 @@ nonisolated final class WallTargetsCamera: NSObject, ObservableObject,
     private func process(_ frame: CapturedFrame, trackingOnly bufferedOnly: Bool = false) {
         let current = frame.request
         guard activeRequest === current, !current.isCancelled, !wantsCaptureRest else { return }
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
         if framingPreviewOnly, delayProbe != nil { sampleDisplayDelay(frame); return }
 #endif
         if bufferedOnly && !usesPixelTracking { return }

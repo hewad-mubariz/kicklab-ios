@@ -566,7 +566,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG TOUCH_COUNTER_BETA $(inherited)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG TOUCH_COUNTER_BETA WALL_ARCADE $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
 			name = Debug;
@@ -623,7 +623,7 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "TOUCH_COUNTER_BETA $(inherited)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "TOUCH_COUNTER_BETA WALL_ARCADE $(inherited)";
 				SWIFT_COMPILATION_MODE = wholemodule;
 				VALIDATE_PRODUCT = YES;
 			};
@@ -663,7 +663,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Juggle Dude uses the microphone to record sound with your videos. Sound stays on your iPhone unless you export or share a video. You can record without it.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Move your phone to look around the stadium preview.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Juggle Dude saves your juggling replays to Photos so you can share them.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -723,7 +723,7 @@
 				INFOPLIST_KEY_NSMicrophoneUsageDescription = "Juggle Dude uses the microphone to record sound with your videos. Sound stays on your iPhone unless you export or share a video. You can record without it.";
 				INFOPLIST_KEY_NSMotionUsageDescription = "Move your phone to look around the stadium preview.";
 				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "Juggle Dude saves your juggling replays to Photos so you can share them.";
-				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
+				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = NO;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchStoryboardName = LaunchScreen;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
@@ -1444,7 +1444,7 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				SDKROOT = iphoneos;
-				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG TOUCH_COUNTER_BETA WALL_GAMES_PREVIEW BALL_DETECTION_DEBUG $(inherited)";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG TOUCH_COUNTER_BETA WALL_ARCADE WALL_GAMES_PREVIEW BALL_DETECTION_DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 			};
 			name = WallGamesPreview;

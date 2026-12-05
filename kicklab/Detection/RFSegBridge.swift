@@ -20,6 +20,9 @@ nonisolated final class RFSegBridge {
     /// Weak-reference lifecycle checks must not keep the buffer alive themselves.
     var inputBufferForReview: CVPixelBuffer? { pixels }
 
+    #endif
+
+    #if DEBUG || WALL_ARCADE
     /// Camera coordinates are top-left, including a nonzero crop origin. Read
     /// the BGRA rows directly so a wall crop needs no extra image allocation.
     func wallInput(_ buffer: CVPixelBuffer, crop: CGRect) throws -> MLFeatureProvider {

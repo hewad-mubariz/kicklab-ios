@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || WALL_ARCADE
 import Foundation
 
 /// One analysis owner, a bounded chronological backlog, and no camera wait.

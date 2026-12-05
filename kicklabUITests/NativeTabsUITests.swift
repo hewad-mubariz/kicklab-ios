@@ -264,24 +264,37 @@ final class NativeTabsUITests: XCTestCase {
     }
 
     @MainActor
-    func testWallGameTabAndSetupReturnWithoutOpeningCamera() {
+    func testWallGameTabOpensTheArcadeAndReturnsHome() {
         for language in ["en", "de"] {
             let app = launch(appearance: language == "en" ? "light" : "dark", language: language)
             XCTAssertEqual(app.mainTabButtons.count, 5)
             app.mainTab("wallGame").tap()
-            XCTAssertTrue(app.buttons["wall-game-setup"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["arcade-setup-guide"].waitForExistence(timeout: 5))
             XCTAssertTrue(app.mainTab("wallGame").isSelected)
             XCTAssertFalse(app.buttons["capture-close"].exists)
             attach(app, "Wall Game - \(language) five tabs")
-            app.buttons["wall-game-setup"].tap()
-            XCTAssertTrue(app.buttons["wall-game-setup-done"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["arcade-game-brick-blast-v1"].exists)
+            app.buttons["arcade-setup-guide"].tap()
+            XCTAssertTrue(app.buttons["arcade-guide-close"].waitForExistence(timeout: 5))
             attach(app, "Wall Game - \(language) setup")
-            app.buttons["wall-game-setup-done"].tap()
+            app.buttons["arcade-guide-close"].tap()
             XCTAssertTrue(app.mainTab("wallGame").isSelected)
             app.mainTab("learn").tap()
             XCTAssertTrue(app.mainTab("learn").isSelected)
             app.mainTab("wallGame").tap()
-            XCTAssertTrue(app.buttons["wall-game-setup"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["arcade-setup-guide"].waitForExistence(timeout: 5))
+            if language == "en" {
+                app.buttons["arcade-game-brick-blast-v1"].tap()
+                XCTAssertTrue(app.buttons["arcade-start-round"].waitForExistence(timeout: 10))
+                let cameraAlert = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch
+                if cameraAlert.waitForExistence(timeout: 2) {
+                    cameraAlert.buttons.element(boundBy: 0).tap()
+                }
+                app.buttons["arcade-round-back"].tap()
+                XCTAssertTrue(app.buttons["arcade-setup-guide"].waitForExistence(timeout: 5))
+            }
+            app.buttons["arcade-back"].tap()
+            XCTAssertTrue(app.mainTab("home").isSelected)
             app.terminate()
         }
     }

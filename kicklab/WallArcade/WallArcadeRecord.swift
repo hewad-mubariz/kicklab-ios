@@ -1,4 +1,4 @@
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
 import Foundation
 
 /// Consumer read model over the original recording folder. Training video,

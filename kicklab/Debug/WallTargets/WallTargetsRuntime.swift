@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || WALL_ARCADE
 import Foundation
 
 /// Whole-process footprint and iOS thermal pressure, sampled once per second.
@@ -169,7 +169,7 @@ nonisolated struct WallWorkMeter {
     }
 }
 
-#if BALL_DETECTION_DEBUG
+#if BALL_DETECTION_DEBUG || WALL_ARCADE
 import SwiftUI
 
 struct WallTargetsRuntimeHUD: View {

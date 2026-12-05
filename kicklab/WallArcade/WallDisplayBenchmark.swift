@@ -1,4 +1,4 @@
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
 import AVFoundation
 import Combine
 import SwiftUI
@@ -237,7 +237,7 @@ struct WallDisplayBenchmarkView: View {
             Text("APP → WALL · CAMERA MEASURED").font(.caption.bold()).foregroundStyle(WallArcadeStyle.lime)
             Text("12 flashes · usually 20–40 seconds. Keep the phone still and the wall clear.")
                 .font(.caption).foregroundStyle(.white.opacity(0.75))
-            Button("Back to visual test", action: onBack).buttonStyle(.glass).tint(.white)
+            Button("Back to visual test", action: onBack).appGlassButtonStyle().tint(.white)
         }
     }
     private var controls: some View {
@@ -247,7 +247,7 @@ struct WallDisplayBenchmarkView: View {
                 ProgressView().tint(WallArcadeStyle.lime)
                 Text(benchmark.message).font(.headline)
                 Text("Camera preview hidden while measuring. Ball detection is paused.").font(.caption)
-                Button("Stop test", systemImage: "stop.fill") { benchmark.stop() }.buttonStyle(.glass).tint(.white)
+                Button("Stop test", systemImage: "stop.fill") { benchmark.stop() }.appGlassButtonStyle().tint(.white)
             } else if let report = benchmark.report {
                 results(report)
             } else {
@@ -259,14 +259,14 @@ struct WallDisplayBenchmarkView: View {
                 Text(benchmark.message).font(.caption)
                 if !benchmark.cameraChecking {
                     Button("Reopen camera check") { benchmark.retry() }
-                        .buttonStyle(.glass).tint(.white).font(.caption)
+                        .appGlassButtonStyle().tint(.white).font(.caption)
                 }
 #if targetEnvironment(simulator)
                 Text("Measurement needs the iPhone camera and a real projector.")
                     .font(.caption.bold()).foregroundStyle(.orange)
 #else
                 Button("Measure 12 flashes", systemImage: "waveform.path") { benchmark.start() }
-                    .buttonStyle(.glassProminent).tint(WallArcadeStyle.lime).foregroundStyle(TrainingHomeStyle.buttonInk)
+                    .appGlassButtonStyle(prominent: true).tint(WallArcadeStyle.lime).foregroundStyle(TrainingHomeStyle.buttonInk)
                     .disabled(!benchmark.pointSelected || !camera.isReady)
                     .accessibilityIdentifier("arcade-benchmark-start")
 #endif
@@ -305,10 +305,10 @@ struct WallDisplayBenchmarkView: View {
             Text("Includes rendering, transmission, projector and camera timing. Run 3 times per connection with the same setup. This is a display-only test, not kick-to-hit latency.")
                 .font(.caption).foregroundStyle(.white.opacity(0.7))
             HStack {
-                Button("New measurement") { benchmark.clearForRetry() }.buttonStyle(.glass).tint(.white)
+                Button("New measurement") { benchmark.clearForRetry() }.appGlassButtonStyle().tint(.white)
                 if let url = benchmark.savedURL {
                     ShareLink(item: url) { Label("Evidence", systemImage: "square.and.arrow.up") }
-                        .buttonStyle(.glass).tint(.white)
+                        .appGlassButtonStyle().tint(.white)
                 }
             }
             Text(benchmark.saveError ?? (benchmark.savedURL == nil ? "Saving evidence…" : "Evidence saved on this iPhone."))

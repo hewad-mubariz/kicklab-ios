@@ -1,4 +1,4 @@
-#if DEBUG && BALL_DETECTION_DEBUG
+#if (DEBUG && BALL_DETECTION_DEBUG) || WALL_ARCADE
 import QuartzCore
 import SwiftUI
 
@@ -8,6 +8,7 @@ struct WallTargetsPlayView: View {
     @ObservedObject var model: WallTargetsModel
     @ObservedObject var camera: WallTargetsCamera
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.scenePhase) private var scenePhase
     @State private var recordingSince: Date?
     @State private var attempt = 0
     let feedback: WallTargetsFeedback
@@ -20,9 +21,11 @@ struct WallTargetsPlayView: View {
     @State private var savedFolder: URL?
     @State private var resultReady = false
     @State private var showSetupGuide = false
+    @State private var showGameMenu = false
+    @State private var continueAutomatically = false
 
     private var allowsSetupReuse: Bool {
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
         true
 #else
         false
@@ -31,27 +34,23 @@ struct WallTargetsPlayView: View {
 
     var body: some View {
         Group {
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
             if model.gameScreen == .intro || (model.gameScreen == .results && resultReady) {
                 WallArcadeRoundScreen(model:model,
                     startEnabled:camera.isReady && saveFinished && camera.runtime.canStartRound,
                     startStatus:camera.runtime.startNotice ?? (camera.isReady ? nil:camera.status),
                     saveFinished:saveFinished,savedFolder:savedFolder,onStart:startGame,
                     onClose:{ endSession(reason:"games",returnToSettings:true) },
-                    onSetup:{ model.arcadeSetupGuidePresented=true;showSetupGuide=true })
+                    onSetup:{ model.arcadeSetupGuidePresented=true;showSetupGuide=true },
+                    continuesAutomatically:continueAutomatically,onMenu:openGameMenu)
             } else if model.projectorConnected {
                 WallArcadePhoneController(model:model,camera:camera,ending:ending,
-                    onRetry:retrySetup,onStop:{ endSession(reason:"stop_button") })
+                    onRetry:retrySetup,onMenu:openGameMenu)
             } else {
-                WallTargetsBoard(model:model,showsGameScreens:false,runtime:camera.runtime)
-                    .overlay(alignment:.bottom) {
-                        Button { endSession(reason:"stop_button") } label: {
-                            Image(systemName:"stop.fill").font(.system(size:16,weight:.semibold))
-                                .frame(width:32,height:32)
-                        }.buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.regular).tint(.white)
-                            .foregroundStyle(.white).padding(.bottom,4)
-                            .accessibilityLabel("Stop and save round").accessibilityIdentifier("arcade-stop-round")
-                    }
+                WallTargetsBoard(model:model,showsGameScreens:false,showsPauseMenuNotice:false,runtime:camera.runtime)
+                    .contentShape(Rectangle())
+                    .onTapGesture(perform:openGameMenu)
+                    .accessibilityAction(named:"Game menu",openGameMenu)
             }
 #else
         WallTargetsBoard(model: model, onStart: startGame,
@@ -63,7 +62,17 @@ struct WallTargetsPlayView: View {
                          runtime: camera.runtime)
 #endif
         }
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
+            .allowsHitTesting(!showGameMenu)
+            .accessibilityHidden(showGameMenu)
+            .overlay {
+                if showGameMenu {
+                    WallArcadeGameMenu(finished:model.sessionEnded,playing:model.isPlaying,
+                        needsRetry:model.calibration == .failed || model.referenceFailed || model.mappingFailed || model.focusFailed,
+                        onResume:closeGameMenu,onRetry:{ closeGameMenu();retrySetup() },
+                        onEnd:{ endSession(reason:"game_menu") })
+                }
+            }
             .fullScreenCover(isPresented:$showSetupGuide,onDismiss:{
                 camera.setFramingPreview(false)
                 model.arcadeSetupGuidePresented=false
@@ -74,7 +83,7 @@ struct WallTargetsPlayView: View {
             .onChange(of:model.projectorConnected) { _,_ in
                 // The physical canvas changed. Finish the recording before a new
                 // setup, rather than scoring with geometry from the other display.
-                if requestedStart && !ending { endSession(reason:"display_changed") }
+                if requestedStart { endSession(reason:"display_changed") }
             }
             .task(id:model.gameScreen) {
                 resultReady=false
@@ -85,24 +94,39 @@ struct WallTargetsPlayView: View {
                 }
                 resultReady=true
             }
+            .task(id:"\(continueAutomatically)-\(resultReady)-\(saveFinished)-\(showGameMenu)-\(camera.isReady)-\(camera.runtime.canStartRound)-\(scenePhase)") {
+                model.nextRoundCountdown=nil
+                guard continueAutomatically, resultReady, saveFinished, !showGameMenu,
+                      scenePhase == .active, camera.isReady, camera.runtime.canStartRound,
+                      model.gameScreen == .results else { return }
+                for seconds in (1...5).reversed() {
+                    model.nextRoundCountdown=seconds
+                    do { try await Task.sleep(for:.seconds(1)) } catch { return }
+                }
+                guard !Task.isCancelled, continueAutomatically, !showGameMenu else { return }
+                startGame()
+            }
 #endif
+#if !WALL_ARCADE
             .contentShape(Rectangle())
             .onTapGesture {
-#if WALL_GAMES_PREVIEW
-                guard !model.projectorConnected else { return }
-#endif
                 guard requestedStart, !ending, model.gameScreen == .board else { return }
                 if model.calibration == .failed || model.referenceFailed || model.mappingFailed {
                     model.invalidateCalibration()
                     attempt += 1
                 }
             }
+#endif
             .onLongPressGesture(minimumDuration: 0.8, maximumDistance: 40) {
+#if WALL_ARCADE
+                openGameMenu()
+#else
                 endSession(reason: "long_press", returnToSettings: model.gameScreen != .board)
+#endif
             }
             .statusBarHidden()
             .persistentSystemOverlays(.hidden)
-#if !WALL_GAMES_PREVIEW
+#if !WALL_ARCADE
             .modifier(VirtualPenaltyCover(camera:camera))
 #endif
             .onAppear {
@@ -112,10 +136,11 @@ struct WallTargetsPlayView: View {
                 camera.setScoringEnabled(false)
                 camera.setCaptureResting(true)
             }
+#if BALL_DETECTION_DEBUG
             .task {
                 let args=ProcessInfo.processInfo.arguments
                 let challenge=GoalChallengeMode.launchMode(args)
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
                 guard challenge == .topBins else { return }
 #endif
                 guard !openedPenaltyArgument,args.contains("--virtual-penalties") || challenge != nil else { return }
@@ -125,8 +150,12 @@ struct WallTargetsPlayView: View {
                 openedPenaltyArgument=true
                 VirtualPenaltyPresentation.shared.open(realBall:!args.contains("--penalty-demo"),challenge:challenge)
             }
+#endif
             .onChange(of: camera.runtime.shouldEndRound) { _, critical in
                 if critical { endSession(reason: "thermal_critical") }
+            }
+            .onChange(of:scenePhase) { _,phase in
+                if phase != .active { endSession(reason:"app_inactive") }
             }
             .onChange(of: model.sessionEnded) { _, ended in
                 if ended && !ending {
@@ -142,6 +171,9 @@ struct WallTargetsPlayView: View {
             .sensoryFeedback(.success, trigger: model.lastHit?.id)
             .onChange(of: camera.status) { _, status in
                 if !camera.isReady, requestedStart, !ending { model.notice = status }
+            }
+            .onChange(of:camera.isReady) { _,ready in
+                if !ready && continueAutomatically { endSession(reason:"camera_interrupted") }
             }
             .onDisappear {
                 guard !model.arcadeSetupGuidePresented else { return }
@@ -169,6 +201,19 @@ struct WallTargetsPlayView: View {
             }
     }
 
+    private func openGameMenu() {
+        guard requestedStart, !showGameMenu, model.gameScreen == .board || continueAutomatically else { return }
+        showGameMenu=true
+        model.setGameMenuPresented(true)
+        camera.setGameplayInputEnabled(model.needsGameplayInference)
+    }
+
+    private func closeGameMenu() {
+        showGameMenu=false
+        model.setGameMenuPresented(false)
+        camera.setGameplayInputEnabled(model.needsGameplayInference)
+    }
+
     private func retrySetup() {
         guard requestedStart, !ending, model.gameScreen == .board else { return }
         model.invalidateCalibration()
@@ -178,6 +223,10 @@ struct WallTargetsPlayView: View {
     private func startGame() {
         guard camera.isReady, saveFinished, camera.runtime.canStartRound, !requestedStart || ending,
               model.beginGameSetup(usingCurrentCorners: !requestedStart, reusingSetup: allowsSetupReuse) else { return }
+        continueAutomatically=false
+        model.nextRoundCountdown=nil
+        showGameMenu=false
+        resultReady=false
         camera.setCaptureResting(false)
         finishTask = nil
         savedFolder = nil
@@ -367,9 +416,13 @@ struct WallTargetsPlayView: View {
     }
 
     private func endSession(reason: String, returnToSettings: Bool = false) {
+        continueAutomatically=false
+        model.nextRoundCountdown=nil
+        showGameMenu=false
+        model.setGameMenuPresented(false)
         guard requestedStart else {
             if returnToSettings {
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
                 model.showGameIntro(); dismiss()
 #else
                 camera.setCaptureResting(false)
@@ -379,6 +432,9 @@ struct WallTargetsPlayView: View {
             return
         }
         if !ending {
+#if WALL_ARCADE
+            continueAutomatically = reason == "round_complete" || reason == "round_lost"
+#endif
             ending = true
             saveFinished = false
             let captured = recordingSince != nil
@@ -412,7 +468,7 @@ struct WallTargetsPlayView: View {
                 .merging(model.gameMetadata) { _, game in game }
             camera.updateRecordingMetadata(summary)
             finishTask = Task {
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
                 // Retain the last projected hit/reaction in the camera replay.
                 // Scoring has already stopped and the active timer is frozen.
                 if reason == "round_complete" || reason == "round_lost" {
@@ -422,6 +478,7 @@ struct WallTargetsPlayView: View {
                 await camera.stopRecording(extra: summary)
                 camera.setCaptureResting(true)
                 if captured, camera.recordingState == .saved { savedFolder = camera.lastRecording }
+                if camera.recordingState != .saved { continueAutomatically=false }
                 saveFinished = true
             }
         }
@@ -429,7 +486,7 @@ struct WallTargetsPlayView: View {
             let pending = finishTask
             Task {
                 await pending?.value
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
                 model.showGameIntro()
 #else
                 camera.setCaptureResting(false)
@@ -441,7 +498,11 @@ struct WallTargetsPlayView: View {
     }
 
     private func pause(_ duration: Duration) async -> Bool {
-        do { try await Task.sleep(for: duration); return true }
+        do {
+            try await Task.sleep(for: duration)
+            while showGameMenu { try await Task.sleep(for:.milliseconds(100)) }
+            return !Task.isCancelled
+        }
         catch { return false }
     }
 }

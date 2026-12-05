@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || WALL_ARCADE
 import Foundation
 
 /// CPU compatibility mode cannot afford a crop pass followed by a second

@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || WALL_ARCADE
 import CoreGraphics
 import Foundation
 import Vision

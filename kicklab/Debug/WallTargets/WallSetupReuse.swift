@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || WALL_ARCADE
 import CoreGraphics
 
 /// In-memory evidence only. Never restored from saved preferences or recordings.

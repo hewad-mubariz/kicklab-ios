@@ -1,4 +1,4 @@
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
 import SwiftUI
 
 struct WallArcadeRoundScreen: View {
@@ -10,6 +10,8 @@ struct WallArcadeRoundScreen: View {
     let onStart: () -> Void
     let onClose: () -> Void
     let onSetup: () -> Void
+    var continuesAutomatically = false
+    var onMenu: () -> Void = {}
     @State private var showReplay=false
     private var results: Bool { model.gameScreen == .results }
     private var value: String {
@@ -29,18 +31,46 @@ struct WallArcadeRoundScreen: View {
         return "ROUND STOPPED"
     }
     var body: some View {
+        Group {
+            if results && continuesAutomatically {
+                automaticResult
+            } else {
+                roundDetails
+            }
+        }
+    }
+
+    private var automaticResult: some View {
+        VStack(spacing:14) {
+            Text(resultTitle).font(.system(size:13,weight:.heavy)).tracking(2).foregroundStyle(WallArcadeStyle.lime)
+            Text(value).font(WallArcadeStyle.display(80)).monospacedDigit()
+            Text(model.game.isParty ? model.game.title : model.game == .clearTheWall ? "ROUND TIME" : "POINTS")
+                .font(.caption.bold()).foregroundStyle(.white.opacity(0.6))
+            Text(model.nextRoundCountdown.map { "Next round in \($0)" }
+                ?? (!saveFinished ? "Saving your round…" : startStatus ?? "Getting the next round ready…"))
+                .font(.title3.bold()).padding(.top,8)
+                .accessibilityIdentifier("arcade-next-round")
+            Text("Tap anywhere for the game menu").font(.caption).foregroundStyle(.white.opacity(0.55))
+        }
+        .frame(maxWidth:.infinity,maxHeight:.infinity)
+        .background(WallArcadeStyle.background).foregroundStyle(.white)
+        .contentShape(Rectangle()).onTapGesture(perform:onMenu)
+        .accessibilityAction(named:"Game menu",onMenu)
+    }
+
+    private var roundDetails: some View {
         GeometryReader { geo in
             let compact=geo.size.height<380
             VStack(alignment:.leading,spacing:compact ? 12:18) {
                 HStack {
                     Button(action:onClose) {
                         Image(systemName:"chevron.left").font(.system(size:18,weight:.medium)).frame(width:32,height:32)
-                    }.buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.regular).tint(.white)
+                    }.appGlassButtonStyle().buttonBorderShape(.circle).controlSize(.regular).tint(.white)
                         .disabled(!saveFinished).accessibilityLabel("Back to all games").accessibilityIdentifier("arcade-round-back")
                     Spacer()
                     if !results {
                         Button(action:onSetup) { Label("View camera & setup",systemImage:"camera.viewfinder").font(.caption.bold()) }
-                            .buttonStyle(.glass).tint(.white).accessibilityIdentifier("arcade-round-setup")
+                            .appGlassButtonStyle().tint(.white).accessibilityIdentifier("arcade-round-setup")
                     }
                     Text("JUGGLE DUDE / WALL ARCADE").font(.system(size:10,weight:.bold)).tracking(1.8).foregroundStyle(.white.opacity(0.5))
                 }
@@ -66,12 +96,12 @@ struct WallArcadeRoundScreen: View {
                     Button(action:onStart) {
                         HStack(spacing:14) { Text(results ? "Play again":"Let's play");Image(systemName:results ? "arrow.clockwise":"arrow.right") }
                             .font(.subheadline.bold()).padding(.horizontal,12).frame(minHeight:40)
-                    }.buttonStyle(.glassProminent).tint(TrainingHomeStyle.lime)
+                    }.appGlassButtonStyle(prominent: true).tint(TrainingHomeStyle.lime)
                         .foregroundStyle(startEnabled ? TrainingHomeStyle.buttonInk : Color.white).disabled(!startEnabled)
                         .accessibilityIdentifier("arcade-start-round")
                     if results {
                         Button { showReplay=true } label: { Label("Replay & share",systemImage:"play.rectangle").font(.subheadline.bold()).frame(minHeight:40) }
-                            .buttonStyle(.glass).tint(.white)
+                            .appGlassButtonStyle().tint(.white)
                             .disabled(savedFolder==nil || !saveFinished).accessibilityIdentifier("arcade-open-round")
                     }
                     Spacer(minLength:8)
@@ -80,7 +110,7 @@ struct WallArcadeRoundScreen: View {
                         else if results && savedFolder != nil { Label("Round saved",systemImage:"checkmark.circle.fill").foregroundStyle(WallArcadeStyle.lime) }
                         else if results { Text("No replay saved").foregroundStyle(.orange) }
                         else { Text(model.hasReusableSetup ? "Quick alignment check":"Guided setup · one ball hold") }
-                        Text(startStatus ?? (model.hasReusableSetup ? "Phone still in place? You're ready.":"Keep all four corner dots visible."))
+                        Text(startStatus ?? (results ? "Play again whenever you're ready.":"Rounds continue automatically · tap the game for the menu."))
                             .foregroundStyle(.white.opacity(0.55))
                     }.font(.system(size:11,weight:.medium)).multilineTextAlignment(.trailing)
                 }

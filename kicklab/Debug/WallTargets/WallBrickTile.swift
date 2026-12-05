@@ -1,4 +1,4 @@
-#if DEBUG && BALL_DETECTION_DEBUG
+#if (DEBUG && BALL_DETECTION_DEBUG) || WALL_ARCADE
 import SwiftUI
 
 /// A static bright masonry face. Idle bricks have no clock or particle emitter.

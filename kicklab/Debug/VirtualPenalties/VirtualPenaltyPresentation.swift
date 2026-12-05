@@ -75,9 +75,6 @@ struct WallGamesProjectorRoot: View {
     @ObservedObject private var presentation=VirtualPenaltyPresentation.shared
     @ObservedObject private var model=WallTargetsModel.shared
     @ObservedObject private var audit=WallProjectionAudit.shared
-#if WALL_GAMES_PREVIEW
-    @ObservedObject private var delayTest=WallArcadeDisplayDelay.shared
-#endif
     var body: some View {
         if WallThermalStudy.requested { WallThermalStudyView(external: true) }
         else if audit.active { WallProjectionAuditSurface() }
@@ -85,13 +82,7 @@ struct WallGamesProjectorRoot: View {
             VirtualPenaltyProjector(keeper:presentation.keeper)
         } else {
 #if WALL_GAMES_PREVIEW
-            if model.arcadePresented && model.arcadeSetupGuidePresented && delayTest.presented {
-                WallArcadeDelaySurface(test:delayTest).ignoresSafeArea()
-            } else if model.arcadePresented && model.arcadeSetupGuidePresented {
-                WallArcadeFramingBoard()
-            } else if !model.arcadePresented || model.gameScreen == .intro {
-                WallArcadeProjectorWelcome()
-            } else { WallTargetsBoard(model:model) }
+            WallArcadeProjector()
 #else
             WallTargetsBoard(model:model)
 #endif

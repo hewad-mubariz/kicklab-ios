@@ -1,4 +1,4 @@
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
 import AVKit
 import SwiftUI
 
@@ -75,10 +75,10 @@ struct WallArcadeReplay: View {
     private var shareActions: some View {
         HStack(spacing:12) {
                     Button { shareResult() } label: { Label("Share result",systemImage:"square.and.arrow.up").frame(maxWidth:.infinity,minHeight:46) }
-                        .buttonStyle(.glassProminent).tint(TrainingHomeStyle.lime).foregroundStyle(TrainingHomeStyle.buttonInk)
+                        .appGlassButtonStyle(prominent: true).tint(TrainingHomeStyle.lime).foregroundStyle(TrainingHomeStyle.buttonInk)
                         .accessibilityIdentifier("arcade-share-result")
                     if let video=record.video {
-                        Button { player?.pause();share=ArcadeShareItem(items:[video]) } label: { Label("Share video",systemImage:"film").frame(maxWidth:.infinity,minHeight:46) }.buttonStyle(.glass).tint(.white)
+                        Button { player?.pause();share=ArcadeShareItem(items:[video]) } label: { Label("Share video",systemImage:"film").frame(maxWidth:.infinity,minHeight:46) }.appGlassButtonStyle().tint(.white)
                             .accessibilityIdentifier("arcade-share-video")
                     }
                 }

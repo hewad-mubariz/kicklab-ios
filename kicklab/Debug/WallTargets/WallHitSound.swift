@@ -1,4 +1,4 @@
-#if DEBUG
+#if DEBUG || WALL_ARCADE
 import Foundation
 
 nonisolated enum WallHitSound: String, CaseIterable {

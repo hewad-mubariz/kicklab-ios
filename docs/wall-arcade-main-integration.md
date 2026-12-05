@@ -1,5 +1,10 @@
 # Wall Arcade consolidated into main
 
+The main app’s Wall Game tab now opens the eight wall-board games in Debug and
+Release on iOS 18 and later. The separate WallGamesPreview build also offers
+Top Bins through its goal simulator. The November notes below describe the
+original source import.
+
 20 November 2026. Source integration only; the user explicitly requested no build.
 
 ## Shared base

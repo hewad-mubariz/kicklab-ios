@@ -1,4 +1,5 @@
-#if WALL_GAMES_PREVIEW
+#if WALL_ARCADE
+import AVFoundation
 import SwiftUI
 
 struct WallArcadeHomeCard: View {
@@ -29,11 +30,99 @@ struct WallArcadeHomeCard: View {
     }
 }
 
+/// The main tab owns a single camera across the round and its setup guide.
+struct WallArcadeTab: View {
+    let onClose: () -> Void
+    @ObservedObject private var model = WallTargetsModel.shared
+    @StateObject private var camera = WallTargetsCamera.forWallGames()
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var playing = false
+    @State private var previousIdleTimerSetting: Bool?
+
+    var body: some View {
+        WallArcadeHub(model: model, camera: camera, onPlay: { game in
+            model.showGameIntro()
+            guard model.selectGame(game, preservingSetup: true) else { return }
+            playing = true
+            keepDisplayAwake()
+            prepareCamera()
+        }, onClose: onClose)
+        .fullScreenCover(isPresented: $playing, onDismiss: {
+            model.showGameIntro()
+            camera.stop()
+            restoreIdleTimer()
+            WallTargetsAppDelegate.lock(.allButUpsideDown)
+        }) {
+            WallTargetsPlayView(model: model, camera: camera, feedback: .shared)
+        }
+        .onAppear {
+            model.arcadePresented = true
+            if !playing && !model.arcadeSetupGuidePresented {
+                model.showGameIntro()
+                WallTargetsAppDelegate.lock(.allButUpsideDown)
+            }
+        }
+        .onDisappear {
+            guard !playing, !model.arcadeSetupGuidePresented else { return }
+            model.arcadePresented = false
+            model.invalidateCalibration()
+            camera.stop()
+            restoreIdleTimer()
+            WallTargetsAppDelegate.lock(.allButUpsideDown)
+        }
+        .onChange(of: model.arcadeSetupGuidePresented) { _, open in
+            guard !playing else { return }
+            if open { keepDisplayAwake() }
+            else {
+                camera.stop()
+                restoreIdleTimer()
+            }
+        }
+        .onChange(of: camera.frameSize) { _, _ in model.invalidateCalibration() }
+        .onChange(of: camera.recordingState, initial: true) { _, state in model.recordingState = state }
+        .onChange(of: scenePhase) { _, phase in
+            guard playing || model.arcadeSetupGuidePresented else { return }
+            if phase == .active {
+                if playing { prepareCamera() }
+            } else {
+                model.invalidateCalibration()
+                camera.stop()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVCaptureSession.wasInterruptedNotification, object: camera.session)) { _ in
+            model.invalidateCalibration()
+            camera.stop(message: "Camera interrupted")
+        }
+        .onReceive(NotificationCenter.default.publisher(for: AVCaptureSession.interruptionEndedNotification, object: camera.session)) { _ in
+            if scenePhase == .active && playing { prepareCamera() }
+        }
+    }
+
+    private func keepDisplayAwake() {
+        guard previousIdleTimerSetting == nil else { return }
+        previousIdleTimerSetting = UIApplication.shared.isIdleTimerDisabled
+        UIApplication.shared.isIdleTimerDisabled = true
+    }
+
+    private func restoreIdleTimer() {
+        if let previousIdleTimerSetting {
+            UIApplication.shared.isIdleTimerDisabled = previousIdleTimerSetting
+            self.previousIdleTimerSetting = nil
+        }
+    }
+
+    private func prepareCamera() {
+        camera.setCorners(model.corners)
+        camera.setCaptureResting(true)
+        camera.start()
+    }
+}
+
 struct WallArcadeHub: View {
     @ObservedObject var model: WallTargetsModel
     @ObservedObject var camera: WallTargetsCamera
     let onPlay: (WallGame) -> Void
-    let onTopBins: () -> Void
+    var onTopBins: (() -> Void)? = nil
     let onClose: () -> Void
     @State private var filter = 0
     @State private var history = false
@@ -50,14 +139,14 @@ struct WallArcadeHub: View {
             Button(action:onClose) {
                 Image(systemName:"chevron.left").font(.system(size:18,weight:.medium))
                     .frame(width:32,height:32)
-            }.buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.regular).tint(.white)
+            }.appGlassButtonStyle().buttonBorderShape(.circle).controlSize(.regular).tint(.white)
                 .accessibilityLabel("Back to training").accessibilityIdentifier("arcade-back")
             if compact { Text("WALL ARCADE").font(WallArcadeStyle.display(32)).padding(.leading,12) }
             Spacer()
             Button { history=true } label: {
                 Image(systemName:"play.rectangle.on.rectangle").font(.system(size:18))
                     .frame(width:32,height:32)
-            }.buttonStyle(.glass).buttonBorderShape(.circle).controlSize(.regular).tint(.white)
+            }.appGlassButtonStyle().buttonBorderShape(.circle).controlSize(.regular).tint(.white)
                 .accessibilityLabel("Replays").accessibilityIdentifier("arcade-replays")
         }
     }
@@ -87,7 +176,7 @@ struct WallArcadeHub: View {
                 }.pickerStyle(.segmented)
                 LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:12),count:typeSize.isAccessibilitySize ? 1:(compact ? 3:2)),spacing:16) {
                     ForEach(games) { entry in
-                        Button { if let game=entry.game { onPlay(game) } else { onTopBins() } } label: {
+                        Button { if let game=entry.game { onPlay(game) } else { onTopBins?() } } label: {
                             VStack(alignment:.leading,spacing:0) {
                                 WallArcadeArtwork(game:entry.game).aspectRatio(1.48,contentMode:.fit)
                                 VStack(alignment:.leading,spacing:7) {
@@ -110,6 +199,7 @@ struct WallArcadeHub: View {
             }.padding(20).frame(maxWidth:compact ? 1000:600).frame(maxWidth:.infinity)
         }
         .background(WallArcadeStyle.background.ignoresSafeArea()).foregroundStyle(.white)
+        .accessibilityIdentifier("wall-arcade-hub")
         .safeAreaInset(edge:.top,spacing:0) {
             navigationBar.padding(.horizontal,20).padding(.top,12).padding(.bottom,10)
                 .foregroundStyle(.white).background(WallArcadeStyle.background)
@@ -121,7 +211,6 @@ struct WallArcadeHub: View {
             model.arcadeSetupGuidePresented=false
             WallTargetsAppDelegate.lock(.allButUpsideDown)
         }) { WallArcadeSetupGuide(model:model,camera:camera) }
-        .accessibilityIdentifier("wall-arcade-hub")
     }
 }
 

@@ -78,7 +78,7 @@ final class VideoSaveAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, configurationForConnecting session: UISceneSession,
                      options: UIScene.ConnectionOptions) -> UISceneConfiguration {
         if let item = options.shortcutItem { JuggleQuickAction.handle(item) }
-        #if WALL_GAMES_PREVIEW
+        #if WALL_ARCADE
         if session.role == .windowExternalDisplayNonInteractive {
             return WallTargetsAppDelegate().application(application, configurationForConnecting: session, options: options)
         }
@@ -90,7 +90,7 @@ final class VideoSaveAppDelegate: NSObject, UIApplicationDelegate {
     func application(_ application: UIApplication, didRegisterForRemoteNotificationsWithDeviceToken deviceToken: Data) {
         RemotePracticeNotifications.shared.receivedToken(deviceToken)
     }
-    #if WALL_GAMES_PREVIEW
+    #if WALL_ARCADE
     func application(_ application: UIApplication, supportedInterfaceOrientationsFor window: UIWindow?) -> UIInterfaceOrientationMask {
         WallTargetsAppDelegate().application(application, supportedInterfaceOrientationsFor: window)
     }
