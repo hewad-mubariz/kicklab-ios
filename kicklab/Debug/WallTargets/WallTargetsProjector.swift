@@ -31,8 +31,9 @@ struct WallTargetsBoard: View {
     static let padding: CGFloat = 0.14
 
     /// Where the board sits on a screen of `size`; its corners are the calibration dots.
-    static func boardRect(in size: CGSize) -> CGRect {
-        CGRect(origin: .zero, size: size).insetBy(dx: size.width * padding, dy: size.height * padding)
+    static func boardRect(in size: CGSize, scale: Double = 1) -> CGRect {
+        let padding = (1 - (1 - Self.padding * 2) * scale) / 2
+        return CGRect(origin: .zero, size: size).insetBy(dx: size.width * padding, dy: size.height * padding)
     }
     /// grid.html's colours.
     private static let htmlGreen = Color(red: 0x22 / 255, green: 0xc5 / 255, blue: 0x5e / 255)
@@ -76,7 +77,7 @@ struct WallTargetsBoard: View {
     private var board: some View {
         GeometryReader { geometry in
             let h = geometry.size.height
-            let rect = Self.boardRect(in: geometry.size)
+            let rect = Self.boardRect(in: geometry.size, scale: model.projectionScale)
             ZStack(alignment: .topLeading) {
                 background
                 if model.calibration != .searching && !model.checkingMapping {
@@ -651,7 +652,7 @@ struct WallArcadeProjector: View {
         if model.arcadePresented && model.arcadeSetupGuidePresented && delayTest.presented {
             WallArcadeDelaySurface(test:delayTest).ignoresSafeArea()
         } else if model.arcadePresented && model.arcadeSetupGuidePresented {
-            WallArcadeFramingBoard()
+            WallArcadeFramingBoard(model: model)
         } else if !model.arcadePresented || model.gameScreen == .intro {
             WallArcadeProjectorWelcome()
         } else { WallTargetsBoard(model:model) }

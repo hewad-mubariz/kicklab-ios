@@ -59,13 +59,16 @@ struct WallArcadeSetupGuide: View {
             }
         }
         .tint(TrainingHomeStyle.accent(scheme))
-        .onAppear { model.arcadeSetupGuidePresented = true }
+        .onAppear {
+            model.arcadeSetupGuidePresented = true
+            if returnsToGame { page = .frame }
+        }
         .onChange(of: page) { _, selected in
-            if selected != .frame { preview = false }
+            preview = selected == .frame && model.projectorConnected
         }
         .onChange(of: preview) { _, enabled in camera.setFramingPreview(enabled) }
         .onChange(of: scenePhase) { _, phase in if phase != .active { preview = false } }
-        .onChange(of: model.projectorConnected) { _, _ in preview = false }
+        .onChange(of: model.projectorConnected) { _, connected in preview = connected && step == .frame }
         .onDisappear { camera.setFramingPreview(false) }
     }
 
@@ -222,6 +225,13 @@ struct WallArcadeSetupGuide: View {
                     detail("rectangle.on.rectangle", "If the wall shows your phone screen, mirroring is on. Keep the app open.")
                 }
             case .frame:
+                HStack {
+                    Text("Board size")
+                    Slider(value:Binding(get:{ model.projectionScale },set:{ model.setProjectionScale($0) }),
+                           in:0.5...1,step:0.05)
+                        .accessibilityLabel("Board size")
+                    Text(model.projectionScale,format:.percent.precision(.fractionLength(0))).monospacedDigit()
+                }
                 detail("iphone.landscape", "Mount your phone sideways. Use the rear camera to fit the whole projection, with space around all four corners.")
                 detail("sun.max", "Light the ball, leave the corners clear and keep both devices out of the rebound path.")
                 if !model.projectorConnected {
@@ -334,20 +344,15 @@ struct WallArcadeCameraView: View {
 
 /// Exact same marker centres as the game. No calibration state is created here.
 struct WallArcadeFramingBoard: View {
+    @ObservedObject var model: WallTargetsModel
     var body:some View {
         GeometryReader { geo in
-            let rect=WallTargetsBoard.boardRect(in:geo.size)
+            let rect=WallTargetsBoard.boardRect(in:geo.size, scale:model.projectionScale)
             let dot=geo.size.height*0.032
             ZStack {
                 Color.black
                 Rectangle().stroke(.white.opacity(0.15),lineWidth:1)
                     .frame(width:rect.width,height:rect.height).position(x:rect.midX,y:rect.midY)
-                VStack(spacing:geo.size.height*0.035) {
-                    Text("FRAME YOUR WALL").font(WallArcadeStyle.display(geo.size.height*0.075))
-                    Text("Keep all four dots inside the phone camera")
-                        .font(.system(size:geo.size.height*0.036,weight:.semibold))
-                    Text("Continue setup on your phone").font(.system(size:geo.size.height*0.03)).foregroundStyle(.white.opacity(0.65))
-                }.position(x:rect.midX,y:rect.midY)
                 ForEach([CGPoint(x:rect.minX,y:rect.minY),CGPoint(x:rect.maxX,y:rect.minY),
                          CGPoint(x:rect.maxX,y:rect.maxY),CGPoint(x:rect.minX,y:rect.maxY)],id:\.debugDescription) { point in
                     Circle().fill(.white).frame(width:dot,height:dot)

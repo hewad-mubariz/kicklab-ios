@@ -204,6 +204,7 @@ struct WallTargetsPlayView: View {
     private func openGameMenu() {
         guard requestedStart, !showGameMenu, model.gameScreen == .board || continueAutomatically else { return }
         showGameMenu=true
+        if ending && saveFinished { camera.setCaptureResting(true) }
         model.setGameMenuPresented(true)
         camera.setGameplayInputEnabled(model.needsGameplayInference)
     }
@@ -244,7 +245,7 @@ struct WallTargetsPlayView: View {
         if allowsSetupReuse, model.hasReusableSetup,
            let setup = model.reusableSetup, let reference = model.wallReference,
            await camera.restoreSetup(setup, reference: reference) {
-            model.notice = "Checking your wall · keep the four corners clear"
+            model.notice = "Using your saved setup · keep the four corners clear"
             startSetupRecording()
             await camera.verifyAlignment()
             if await waitForAlignment(timeout: 8),
@@ -396,7 +397,7 @@ struct WallTargetsPlayView: View {
         recordingSince = Date()
         camera.startRecording(extra: ["style": model.style.rawValue, "mode": "setup-and-play",
             "game": model.game.rawValue, "timeBasis": "active-play-excluding-alignment-pauses",
-            "boardPadding": Double(WallTargetsBoard.padding),
+            "boardPadding": (1 - (1 - Double(WallTargetsBoard.padding) * 2) * model.projectionScale) / 2,
             "app": "Ball Detection Debug / Wall targets"].merging(model.gameMetadata) { _, game in game })
     }
 
@@ -417,6 +418,7 @@ struct WallTargetsPlayView: View {
 
     private func endSession(reason: String, returnToSettings: Bool = false) {
         continueAutomatically=false
+        if ending && saveFinished { camera.setCaptureResting(true) }
         model.nextRoundCountdown=nil
         showGameMenu=false
         model.setGameMenuPresented(false)
@@ -476,7 +478,11 @@ struct WallTargetsPlayView: View {
                 }
 #endif
                 await camera.stopRecording(extra: summary)
-                camera.setCaptureResting(true)
+                // Keep the locked lens running through the short automatic
+                // rematch countdown. Preview-only capture skips game analysis.
+                let immediateRematch = continueAutomatically && !showGameMenu &&
+                    model.hasReusableSetup && camera.recordingState == .saved
+                camera.setCaptureResting(!immediateRematch, previewOnly: immediateRematch)
                 if captured, camera.recordingState == .saved { savedFolder = camera.lastRecording }
                 if camera.recordingState != .saved { continueAutomatically=false }
                 saveFinished = true

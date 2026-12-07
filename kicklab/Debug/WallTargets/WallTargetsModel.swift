@@ -62,6 +62,17 @@ final class WallTargetsModel: ObservableObject {
     @Published private(set) var gameScreen: GameScreen = .board
     @Published private(set) var game: WallGame
     @Published private(set) var reusableSetup: WallSetupReuse?
+    @Published private(set) var projectionScale: Double = 1
+
+    func setProjectionScale(_ scale: Double) {
+        guard scale.isFinite, !isPlaying else { return }
+        let value = min(1, max(0.5, scale))
+        guard projectionScale != value else { return }
+        projectionScale = value
+        defaults.set(value, forKey: "wallTargets.projectionScale")
+        invalidateCalibration()
+    }
+
     var hasReusableSetup: Bool { reusableSetup != nil && calibration == .ready && wallReference != nil && mappingReport?.passed == true }
 
     func rememberSetup(frameSize: CGSize) {
@@ -168,6 +179,9 @@ final class WallTargetsModel: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        if let saved = defaults.object(forKey: "wallTargets.projectionScale") as? Double, saved.isFinite {
+            projectionScale = min(1, max(0.5, saved))
+        }
         let selected = defaults.string(forKey: Self.gameKey).flatMap(WallGame.init(rawValue:)) ?? .clearTheWall
         game = selected
         bestArcadeScore = defaults.integer(forKey: selected.bestScoreKey)
@@ -436,6 +450,9 @@ final class WallTargetsModel: ObservableObject {
     /// scale/perspective change instead invalidates those samples explicitly.
     func applyAlignment(_ update: WallBoardAlignment.Update, at date: Date = Date(),
                         hostTime: Double = ProcessInfo.processInfo.systemUptime) {
+        // The results screen replaces the markers. Only observations of the
+        // actual board can invalidate the saved setup or update its corners.
+        guard gameScreen == .board else { return }
         alignmentStatus = update.status
         if update.status != .ready && update.status != .obscured { contactPreview = nil }
         if update.status == .ready, WallBoard.validCalibration(update.corners) {
