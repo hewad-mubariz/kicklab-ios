@@ -115,7 +115,7 @@ struct LearnFixSheet: View {
     /// The clip when there is one; a drawn card until the move is filmed.
     @ViewBuilder
     private func figure(title: String, caption: String, move: CoachMove, side: Bool, symbol: String, tint: Color) -> some View {
-        let hasClip = CoachDemoMedia.localPreview(for: move)?.move == move
+        let hasClip = CoachDemoMedia.available(for: move)?.move == move
         VStack(alignment: .leading, spacing: 8) {
             ZStack {
                 if hasClip || (title == "RIGHT" && move.motion != nil) {

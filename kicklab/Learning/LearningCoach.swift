@@ -12,6 +12,7 @@ final class LearningCoach: NSObject, ObservableObject, AVSpeechSynthesizerDelega
     @Published var voiceEnabled = true { didSet { if !voiceEnabled { stopSpeech() } } }
     @Published private(set) var voiceUnavailable = false
     private let speech = AVSpeechSynthesizer()
+    private var lastCue: (text: String, arguments: [CVarArg])?
     private var practice: Task<Void, Never>?
     private var oldAudio: (AVAudioSession.Category, AVAudioSession.Mode, AVAudioSession.CategoryOptions)?
     private var interruption: NSObjectProtocol?
@@ -30,7 +31,6 @@ final class LearningCoach: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         practice?.cancel()
         if let interruption { NotificationCenter.default.removeObserver(interruption) }
     }
-    func introduce(_ lesson: LearnLesson) { say("Let's try together. \(lesson.cue)") }
     func start(_ lesson: LearnLesson) {
         practice?.cancel()
         mode = .practice; round = 0
@@ -65,10 +65,22 @@ final class LearningCoach: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         stopSpeech()
     }
     func reset() { pause(); mode = .demonstration; round = 0 }
-    func say(_ text: String) {
-        stopSpeech(); caption = text
-        guard voiceEnabled else { return }
-        guard let utterance = Self.utterance(text) else {
+    func say(_ text: String, _ arguments: CVarArg...) {
+        lastCue = (text, arguments)
+        speak(text, arguments: arguments)
+    }
+    func repeatLastCue() {
+        if let lastCue { speak(lastCue.text, arguments: lastCue.arguments) }
+    }
+    /// An explicit replay speaks once, even when automatic cues are muted.
+    func replayCue(_ text: String) {
+        speak(text, arguments: [], requestedByPlayer: true)
+    }
+    private func speak(_ text: String, arguments: [CVarArg], requestedByPlayer: Bool = false) {
+        stopSpeech()
+        caption = CoachSpeech.text(text, arguments: arguments)
+        guard voiceEnabled || requestedByPlayer else { return }
+        guard let utterance = Self.utterance(text, arguments: arguments) else {
             voiceUnavailable = true; return
         }
         voiceUnavailable = false
@@ -84,12 +96,36 @@ final class LearningCoach: NSObject, ObservableObject, AVSpeechSynthesizerDelega
         }
         speaking = true; speech.speak(utterance)
     }
-    static func utterance(_ text: String) -> AVSpeechUtterance? {
-        guard let voice = AVSpeechSynthesisVoice(language: "en-GB") ?? AVSpeechSynthesisVoice(language: "en-US") else { return nil }
-        let utterance = AVSpeechUtterance(string: text)
+    static func utterance(_ text: String, arguments: [CVarArg] = [], language: String = AppLanguage.current,
+                          voices: [AVSpeechSynthesisVoice]? = nil) -> AVSpeechUtterance? {
+        let translated = CoachSpeech.translation(text, arguments: arguments, language: language)
+        let requested = translated == nil ? "en" : language
+        let accents = requested == "en" ? ["en-GB", "en-US"] : [requested, "en-GB", "en-US"]
+        let system = accents.compactMap { AVSpeechSynthesisVoice(language: $0) }
+        let preferred = Set(system.map(\.identifier))
+        let available = (voices ?? AVSpeechSynthesisVoice.speechVoices()).filter {
+            $0.voiceTraits.intersection([.isNoveltyVoice, .isPersonalVoice]).isEmpty
+        }
+        func best(_ code: String) -> AVSpeechSynthesisVoice? {
+            let base = Locale(identifier: code).language.languageCode
+            let matching = available.filter { Locale(identifier: $0.language).language.languageCode == base }
+            func rank(_ voice: AVSpeechSynthesisVoice) -> (Int, Int, Int, String) {
+                (-voice.quality.rawValue, accents.firstIndex(of: voice.language) ?? accents.count,
+                 preferred.contains(voice.identifier) ? 0 : 1, voice.identifier)
+            }
+            return matching.min { rank($0) < rank($1) }
+        }
+        let voice: AVSpeechSynthesisVoice
+        let line: String
+        if let translated, let local = best(requested) {
+            voice = local
+            line = translated
+        } else if let english = best("en") {
+            voice = english
+            line = CoachSpeech.text(text, arguments: arguments, language: "en")
+        } else { return nil }
+        let utterance = AVSpeechUtterance(string: line)
         utterance.voice = voice
-        utterance.rate = AVSpeechUtteranceDefaultSpeechRate * 0.88
-        utterance.pitchMultiplier = 1.02
         return utterance
     }
     private func stopSpeech() {
@@ -106,5 +142,32 @@ final class LearningCoach: NSObject, ObservableObject, AVSpeechSynthesizerDelega
             guard let self, !self.speech.isSpeaking else { return }
             self.speaking = false; self.restoreAudio()
         }
+    }
+}
+
+/// Keep the words and the speaking voice in the same language, including nested lesson cues.
+enum CoachSpeech {
+    static func text(_ key: String, arguments: [CVarArg] = [], language: String = AppLanguage.current) -> String {
+        translation(key, arguments: arguments, language: language)
+            ?? translation(key, arguments: arguments, language: "en") ?? key
+    }
+
+    static func translation(_ key: String, arguments: [CVarArg], language: String) -> String? {
+        func pattern(_ source: String) -> String? {
+            if language == "en" { return source }
+            let missing = "__missing_coach_line__"
+            let value = AppLanguage.bundle(for: language)?.localizedString(forKey: source, value: missing, table: "CoachSpeech")
+            return value == missing ? nil : value
+        }
+        guard let format = pattern(key) else { return nil }
+        if arguments.isEmpty { return format }
+        var values: [CVarArg] = []
+        for argument in arguments {
+            if let source = argument as? String {
+                guard let value = pattern(source) else { return nil }
+                values.append(value)
+            } else { values.append(argument) }
+        }
+        return String(format: format, locale: Locale(identifier: language), arguments: values)
     }
 }

@@ -23,9 +23,9 @@ enum LearnLevel: String, CaseIterable, Identifiable {
     var who: String {
         switch self {
         case .starter: "Never juggled. Kids and first-timers."
-        case .builder: "You can do 1 to 5 in a row."
-        case .player: "You can do 5 to 20."
-        case .skilled: "You can do 20 to 50."
+        case .builder: "You can do 1 to 4 in a row."
+        case .player: "You can do 5 to 19."
+        case .skilled: "You can do 20 to 49."
         case .freestyle: "50 or more, ready for tricks."
         case .fix: "Short fixes for common problems."
         }
@@ -33,10 +33,10 @@ enum LearnLevel: String, CaseIterable, Identifiable {
     /// The first-visit question's answer for this level.
     var answer: String {
         switch self {
-        case .starter: "I've never tried"
-        case .builder: "1 to 5"
-        case .player: "5 to 20"
-        case .skilled: "20 to 50"
+        case .starter: "Still learning my first touch"
+        case .builder: "1 to 4"
+        case .player: "5 to 19"
+        case .skilled: "20 to 49"
         case .freestyle: "50 or more"
         case .fix: ""
         }
@@ -77,6 +77,8 @@ enum CoachMove: String, CaseIterable {
     case closeControl, otherFoot, lowTouches, changeHeight, thigh, thighAlternate, headCatch
     case moving, walkForward, headRally, chestToFoot, ladderUp, insideFoot, outsideFoot
     case footStall, aroundTheWorld, heelFlick, crossover, shoulderPop
+    // Contact replay and bounce-assisted practice inside Around the World.
+    case aroundWorldLift, bounceAroundWorld
     // Mistakes filmed on purpose, and the ready stance
     case mistakeForward, mistakeSpin, mistakeHigh, readyStance
     // Coach reactions
@@ -86,10 +88,34 @@ enum CoachMove: String, CaseIterable {
     var motion: CoachMotion? { CoachMotion(rawValue: rawValue) ?? fallback?.motion }
     /// Shown instead until this move has its own clip.
     var fallback: CoachMove? { self == .lacesSlow ? .touchCatch : nil }
-    /// Starts on the side camera at half speed, so the foot and laces are easy to see.
-    var opensSideSlow: Bool { self == .lacesSlow }
+    var opensOnSide: Bool { self == .lacesSlow }
+    var opensAtHalfSpeed: Bool { self == .lacesSlow || self == .aroundTheWorld }
     /// File stem of the clip pair: `TouchCatchFront.mp4` and `TouchCatchSide.mp4`.
     var stem: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
+}
+
+enum LearnFootDrill: String {
+    case touchAndCatch, shortRun
+}
+
+/// Feet the player says they have actually tried in a drill.
+enum PractisedFeet: String, CaseIterable {
+    case left, right, both
+
+    var title: String {
+        switch self {
+        case .left: "Left"
+        case .right: "Right"
+        case .both: "Both"
+        }
+    }
+
+    var untriedFoot: BodySide? { BodySide(rawValue: rawValue)?.opposite }
+
+    func including(_ previous: Self?) -> Self {
+        guard let previous, previous != self else { return self }
+        return .both
+    }
 }
 
 struct LearnLesson: Identifiable, Equatable {
@@ -103,16 +129,42 @@ struct LearnLesson: Identifiable, Equatable {
     let level: LearnLevel
     let title: String
     let summary: String
-    let move: CoachMove
+    private(set) var move: CoachMove
     let target: String
-    let cue: String
-    let steps: [String]
-    let practiceCues: [String]
+    private(set) var cue: String
+    private(set) var steps: [String]
+    private(set) var practiceCues: [String]
     let easierID: String
     let check: Check
 
     var motion: CoachMotion? { move.motion }
     var touchesPerTry: Int? { if case .camera(let touches) = check { touches } else { nil } }
+
+    var footDrill: LearnFootDrill? {
+        switch move {
+        case .touchCatch, .lacesSlow, .otherFootCatch: .touchAndCatch
+        case .closeControl, .otherFoot: .shortRun
+        default: nil
+        }
+    }
+
+    var teachesBothSides: Bool { move == .otherFootCatch || move == .otherFoot }
+
+    /// The studio has matching left- and right-foot performances of both drills.
+    func coaching(_ foot: BodySide?) -> Self {
+        guard teachesBothSides, let foot else { return self }
+        var copy = self
+        if move == .otherFootCatch {
+            copy.move = foot == .left ? .otherFootCatch : .touchCatch
+            copy.cue = foot == .left ? "One touch with your left foot, then catch." : "One touch with your right foot, then catch."
+        } else {
+            copy.move = foot == .left ? .otherFoot : .closeControl
+            copy.cue = foot == .left ? "Try a short run with your left foot." : "Try a short run with your right foot."
+        }
+        copy.steps[0] = copy.cue
+        copy.practiceCues[0] = copy.cue
+        return copy
+    }
 
     static func lesson(_ id: String) -> LearnLesson { all.first { $0.id == id } ?? starter[0] }
     static func lessons(in level: LearnLevel) -> [LearnLesson] { all.filter { $0.level == level } }
@@ -134,9 +186,9 @@ struct LearnLesson: Identifiable, Equatable {
               easierID: "touch-catch", check: .camera(touches: 1)),
         .init(id: "other-foot-catch", level: .starter, title: "Meet your other foot.",
               summary: "Give both sides a comfortable starting point.", move: .otherFootCatch,
-              target: "Try 3 touch-and-catches with your less comfortable foot", cue: "Same small touch. A different foot.",
-              steps: ["Choose your less comfortable foot.", "Drop the ball over that foot and give it one small lift.", "Catch and reset after every attempt."],
-              practiceCues: ["Choose your other foot. One gentle touch, then catch.", "Take your time. We are practising one touch, not a record.", "Try another. Keep the drop close to your foot."],
+              target: "Try 3 touch-and-catches on one foot", cue: "One small lift, then catch.",
+              steps: ["Start with the foot you want to practise.", "Drop the ball over that foot and give it one small lift.", "Catch and reset after every attempt."],
+              practiceCues: ["One gentle touch, then catch.", "Take your time. We are practising one touch, not a record.", "Try another. Keep the drop close to your foot."],
               easierID: "touch-catch", check: .camera(touches: 1)),
         .init(id: "thigh-catch", level: .starter, title: "Drop, thigh, catch.",
               summary: "Your first thigh touch.", move: .thighCatch,
@@ -199,10 +251,10 @@ struct LearnLesson: Identifiable, Equatable {
               practiceCues: ["Let's keep it close. Start with just a few touches.", "If you are chasing the ball, reset. Try a smaller lift.", "One more short run. Focus on where the ball goes."],
               easierID: "two-touch", check: .camera(touches: 5)),
         .init(id: "other-foot-rhythm", level: .player, title: "Give both feet a voice.",
-              summary: "Build a little rhythm on your less confident side.", move: .otherFoot,
-              target: "Try 3 short runs on your less comfortable foot", cue: "A small run on your other side.",
-              steps: ["Choose your less comfortable foot.", "Try two controlled touches before adding a third.", "Return to touch-and-catch whenever you need."],
-              practiceCues: ["Try a short run on your other foot.", "Two controlled touches are a useful start. Keep it manageable.", "Try again. A catch between attempts is completely fine."],
+              summary: "Build a little rhythm on each foot.", move: .otherFoot,
+              target: "Try 3 short runs on one foot", cue: "Keep each touch small and close.",
+              steps: ["Start with the foot you want to practise.", "Try two controlled touches before adding a third.", "Return to touch-and-catch whenever you need."],
+              practiceCues: ["Try a short run on one foot.", "Two controlled touches are a useful start. Keep it manageable.", "Try again. A catch between attempts is completely fine."],
               easierID: "other-foot-catch", check: .camera(touches: 3)),
         .init(id: "low-touches", level: .player, title: "Low touches.",
               summary: "A compact rhythm. Keep the ball close and below your knees.", move: .lowTouches,
@@ -278,7 +330,18 @@ struct LearnLesson: Identifiable, Equatable {
               target: "Try 3 runs of five outside-foot touches", cue: "Toes in. A small flick.",
               steps: ["Turn your toes in a little.", "Lift the ball with the outside of your foot.", "Keep it close; the outside sends it sideways fast."],
               practiceCues: ["Toes in, a small outside flick.", "Small and close. It drifts sideways quickly.", "One more run on the outside."],
-              easierID: "inside-foot", check: .camera(touches: 5))
+              easierID: "inside-foot", check: .camera(touches: 5)),
+        .init(id: "around-world", level: .skilled, title: "Around the World.",
+              summary: "Brush up under one edge of the ball and circle it with the same foot.",
+              move: .aroundTheWorld, target: "Try 3 inside circles and count the ones you juggle out of",
+              cue: "Brush up, circle inwards, then take the next touch.",
+              steps: ["Trace one circle without the ball first. Start toward your standing leg.",
+                      "For the easier version, let it bounce once. As it drops, brush up just off centre underneath it. Start moving your foot toward your standing leg as the ball leaves your boot.",
+                      "From a juggle, circle straight from the lift. Bring your foot down the outside and take the next touch with the same laces."],
+              practiceCues: ["First try. Brush up under the edge and start your circle in the same motion.",
+                             "Next try. Bring your knee up so your boot clears the top.",
+                             "Last try. Get your laces underneath in time for the next touch."],
+              easierID: "change-height", check: .selfCheck)
     ]
 
     private static let freestyle: [LearnLesson] = [
@@ -288,12 +351,6 @@ struct LearnLesson: Identifiable, Equatable {
               steps: ["Juggle a few touches to get ready.", "As the ball drops, bring your foot up to meet it softly.", "Hold it still on your laces for two seconds."],
               practiceCues: ["A few touches, then catch it on your laces.", "Give with your foot as it lands.", "One more stall. Hold it still."],
               easierID: "low-touches", check: .selfCheck),
-        .init(id: "around-world", level: .freestyle, title: "Around the World.",
-              summary: "Circle the ball, then touch. It counts in Challenges too.", move: .aroundTheWorld,
-              target: "Try 3 Around the Worlds", cue: "Lift, circle, touch.",
-              steps: ["Give the ball a slightly higher lift.", "Circle your foot around the ball from the inside.", "Touch it again before it lands."],
-              practiceCues: ["A higher lift, a quick circle, a touch.", "Start the circle as the ball rises.", "One more. Lift, circle, touch."],
-              easierID: "change-height", check: .selfCheck),
         .init(id: "heel-flick", level: .freestyle, title: "Heel flick.",
               summary: "Lift it up from behind.", move: .heelFlick,
               target: "Try 3 heel flicks into a catch", cue: "Ball between your feet. Flick it up behind you.",

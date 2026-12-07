@@ -1,19 +1,25 @@
-# Local lesson coach preview
+# Learn coach animations
 
-The debug app can show one animated 3D coach for Learn's 12 built-in moves and
-the Learn home hero. The coach is rendered offline in Blender to front and side
-videos. Playback supports pause, half speed and front/side switching; spoken
-coaching remains separate.
+All 13 playable lessons open directly on Kicklab’s animated 3D footballer. The lesson stage supports orbit, pinch, pause, scrubbing, half speed and AR Quick Look. The bundle contains a USDZ, contact timing with positions in metres, and a lightweight JPEG poster per move. The Starter cover uses the first boot touch. The first demonstration follows the full rep with a slow side replay on the laces. Around the World uses four stages including its edge lift and bounce-assisted circle.
 
-`CoachDemoMedia` resolves pairs from the app's Application Support/LearnPreview
-directory. Missing or unreadable media falls back to the bundled SceneKit coach.
-Release builds always use that licensed fallback. Do not put the HumGen trial
-model or its rendered media into the app bundle. Preserve its trial watermarks.
+To rebuild the starter example from `studio/` with an existing working directory and app resource folder, run the following commands. The first boot contact for this move is frame 20. The poster uses the authored front camera.
 
-Learn shows only lessons with a built-in performance or an installed clip pair.
+```sh
+blender -b --python-exit-code 1 -P footballer.py -- output/study.ma touchCatch
+blender -b --python-exit-code 1 -P export_usdz.py -- output/study.ma "$studio_bundle/TouchCatchStudio.usdz"
+blender -b --python-exit-code 1 -P render.py -- output/study.ma FrontThreeQuarter 20 --draft
+cp output/timing.json "$studio_bundle/TouchCatchStudio.json"
+sips -s format jpeg -s formatOptions 86 output/FrontThreeQuarter-20.png --out "$studio_bundle/TouchCatchStudio.jpg"
+```
+
+The `--timing-only` option recalculates the cues without rendering stills. For offline video review, render both angles and point `encode.py` at a directory outside the app bundle.
+
+Debug builds can also load local studies from `Application Support/LearnPreview`. HumGen trial assets and their watermarked footage are for local evaluation. Both build configurations can fall back to the bundled SceneKit coach.
+
+Learn shows lessons with an available model, built-in performance, or local development clip pair.
 Empty levels, upcoming-lesson cards and unfinished mistake comparisons stay
 hidden. A comparison needs both demonstrations and its practice lesson. Planned
-definitions and saved stars remain intact; installing a finished pair makes its
+definitions and saved stars remain intact; installing a finished demonstration makes its
 lesson available again. A saved placement in an empty level opens the nearest
 earlier playable level without changing the saved placement.
 
@@ -153,9 +159,8 @@ In order:
 
 ## Validation
 
-- `LearnProgressTests`: the clip beat tables match the choreography timing
-  (except the two captured moves, which have their own measured timing), and a
-  move without its own pair borrows its fallback's clips.
+- `LearnProgressTests` checks the model, duration, poster and measured boot-contact cues across the playable lessons. It also checks that the studio bundle contains no movies.
+- `studio/check_library.py` checks the exported animations for ball penetration, contact with the intended boot or thigh, and visible shin clearance in both views. The original three single-foot studies use `studio/check_maya_touches.py`.
 - `LearningCoachTests`: the built-in coach's reach, contacts, gravity and loop
   seams.
 

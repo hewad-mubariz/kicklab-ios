@@ -68,6 +68,9 @@ struct kicklabApp: App {
         #endif
         // Reset once before the first view is created. A UserDefaults launch
         // override would keep forcing false even after the guest button writes true.
+        if ProcessInfo.processInfo.arguments.contains("--reset-learn") {
+            LearnProgress.resetForReview()
+        }
         if ProcessInfo.processInfo.arguments.contains("--reset-welcome") {
             UserDefaults.standard.removeObject(forKey: "kicklab.welcome.completed")
         }

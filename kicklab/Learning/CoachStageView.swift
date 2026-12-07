@@ -1,8 +1,6 @@
-import AVFoundation
 import SwiftUI
 
-/// The coach performing a move: its captured clip when one is installed, otherwise the
-/// built-in coach. Lesson cards use a light sketch instead of the 3D coach.
+/// Live demonstrations share the authored motion. Cards use a still from the contact frame.
 struct CoachStageView: View {
     let move: CoachMove
     var playing = true
@@ -11,20 +9,32 @@ struct CoachStageView: View {
     var clock: CoachClock?
     var thumbnail = false
     var showsRing = false
-    var footCloseUp = false
-    @State private var failedURL: URL?
+    var onToggle: (() -> Void)?
+    @State private var failed: CoachDemoMedia.Playback?
 
     var body: some View {
-        let media = CoachDemoMedia.localPreview(for: move)
+        let media = CoachDemoMedia.available(for: move).flatMap { failed == $0.playback ? nil : $0 }
         Group {
-            if let media, failedURL != media.front {
-                clip(media)
+            if let media {
+                switch media.playback {
+                case .model(let url):
+                    if (thumbnail || (!playing && clock == nil)), let poster = media.posterURL,
+                       let still = UIImage(contentsOfFile: poster.path) {
+                        CoachPoster(still: still)
+                    } else {
+                        CoachModelPlayer(move: media.move, url: url, sheet: media.studioBeats, playing: playing,
+                                         slow: slow, side: side, clock: clock, showsRing: showsRing,
+                                         onToggle: onToggle) { failed = media.playback }
+                            .id(url)
+                    }
+                case let .clips(front, sideURL):
+                    clip(media, front: front, sideURL: sideURL)
+                }
             } else if let motion = move.motion {
                 if thumbnail {
                     CoachMoveSketch(motion: motion, playing: playing)
                 } else {
                     JugglingCoachStage(motion: motion, playing: playing, slow: slow, sideView: side, showsPhase: false, clock: clock)
-                        .scaleEffect(footCloseUp ? 2.4 : 1, anchor: UnitPoint(x: 0.42, y: 0.80))
                         .clipped()
                         .background(CoachStageBackdrop.built)
                 }
@@ -32,22 +42,21 @@ struct CoachStageView: View {
                 CoachMissingMove(compact: thumbnail)
             }
         }
-        .accessibilityElement(children: .ignore)
+        .accessibilityElement(children: onToggle == nil ? .ignore : .contain)
         .accessibilityLabel("Coach demonstration")
-        .accessibilityIdentifier(media.map { "learn-clip-\($0.move.rawValue)" } ?? "learn-coach-\(move.rawValue)")
+        .accessibilityIdentifier("learn-coach-\(move.rawValue)")
     }
 
-    private func clip(_ media: CoachDemoMedia) -> some View {
+    private func clip(_ media: CoachDemoMedia, front: URL, sideURL: URL) -> some View {
         GeometryReader { proxy in
             let width = min(proxy.size.width, proxy.size.height * 0.75)
             ZStack {
-                CoachDemoVideo(url: side ? media.side : media.front, playing: playing, slow: slow, clock: clock) {
-                    failedURL = media.front
+                CoachDemoVideo(url: side ? sideURL : front, playing: playing, slow: slow, clock: clock) {
+                    failed = media.playback
                 }
                 if showsRing, !side, let clock { CoachTouchRing(clock: clock, playing: playing) }
             }
             .frame(width: width, height: width / 0.75)
-            .scaleEffect(footCloseUp ? 2.4 : 1, anchor: UnitPoint(x: 0.24, y: 0.75))
             .clipped()
             .mask(CoachStageBackdrop.clipEdges)
             .position(x: proxy.size.width / 2, y: proxy.size.height - width / 0.75 / 2)
@@ -69,7 +78,8 @@ struct CoachStageView: View {
 
 extension CoachDemoMedia {
     var beatSheet: CoachBeatSheet? {
-        if front.lastPathComponent == "TouchCatchSecondRepFront.mp4" {
+        if let studioBeats { return studioBeats }
+        if case .clips(let front, _) = playback, front.lastPathComponent == "TouchCatchSecondRepFront.mp4" {
             // The approved take starts at frame 57 of the paired capture (30 fps).
             let offset = 56.0 / 30
             return CoachBeatSheet.clip(.touchCatch).map { full in
@@ -83,50 +93,23 @@ extension CoachDemoMedia {
     }
 }
 
-/// A still from the touch beat keeps both hands clear of the ball on the Learn cover.
-struct CoachTouchCover: View {
-    @State private var still: CGImage?
-    @State private var failed = false
+private struct CoachPoster: View {
+    let still: UIImage
 
     var body: some View {
-        let media = CoachDemoMedia.localPreview(for: .touchCatch)
-        ZStack {
-            if let still {
-                CoachStageBackdrop.studio
-                Image(decorative: still, scale: 1)
-                    .resizable().scaledToFit()
-                    .mask(CoachStageBackdrop.clipEdges)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            } else if media == nil || failed {
-                let plan = CoachChoreography(.touchCatch)
-                let time = plan.contacts[0].time
-                CoachStageBackdrop.built
-                CoachSceneSurface(pose: plan.sample(seconds: time), time: Double(time), sideView: false, speaking: false)
-            } else {
-                CoachStageBackdrop.studio
-            }
-        }
-        .task(id: media?.front) {
-            still = nil
-            failed = false
-            guard let media else { return }
-            guard let beat = media.beatSheet?.beats.first(where: { $0.ring != nil }) else {
-                failed = true
-                return
-            }
-            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: media.front))
-            generator.appliesPreferredTrackTransform = true
-            generator.requestedTimeToleranceBefore = .zero
-            generator.requestedTimeToleranceAfter = .zero
-            let time = CMTime(seconds: beat.time, preferredTimescale: 30)
-            let result = try? await generator.image(at: time)
-            guard !Task.isCancelled else { return }
-            still = result?.image
-            failed = result == nil
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Coach lifting the ball with one foot")
-        .accessibilityIdentifier("learn-touch-cover")
+        Image(uiImage: still)
+            .resizable().scaledToFit().mask(CoachStageBackdrop.clipEdges)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+            .background(CoachStageBackdrop.studio)
+    }
+}
+
+/// Keep the approved first boot touch on the Learn cover and placement screen.
+struct CoachTouchCover: View {
+    var body: some View {
+        CoachStageView(move: .touchCatch, playing: false, thumbnail: true)
+            .accessibilityLabel("Coach lifting the ball with one foot")
+            .accessibilityIdentifier("learn-touch-cover")
     }
 }
 
@@ -168,8 +151,6 @@ struct CoachMoveSketch: View {
                 func point(_ p: SIMD3<Float>) -> CGPoint {
                     CGPoint(x: size.width / 2 + CGFloat(p.x) * scale, y: floorY - CGFloat(p.y) * scale)
                 }
-                canvas.fill(Path(ellipseIn: CGRect(x: size.width / 2 - 0.3 * scale, y: floorY - 4, width: 0.6 * scale, height: 8)),
-                            with: .color(.black.opacity(0.35)))
                 let limb = StrokeStyle(lineWidth: 0.075 * scale, lineCap: .round, lineJoin: .round)
                 let body = GraphicsContext.Shading.color(.white.opacity(0.82))
                 var figure = Path()

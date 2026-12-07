@@ -145,7 +145,7 @@ struct CoachChoreography {
             } else {
                 let first: Float = motion == .changeHeight ? 0.88 : (motion == .lowTouches ? 0.48 : normal)
                 let second: Float = motion == .lowTouches ? 0.48 : normal
-                contacts = [Contact(time: 0, side: side), Contact(time: first, side: motion == .otherFoot ? side : .left)]
+                contacts = [Contact(time: 0, side: side), Contact(time: first, side: motion == .otherFoot || motion == .closeControl ? side : .left)]
                 duration = first + second
             }
         }

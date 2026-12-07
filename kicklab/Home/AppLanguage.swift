@@ -15,7 +15,8 @@ nonisolated enum AppLanguage {
 
     /// String(localized:) outside SwiftUI must look up this bundle. Its locale argument
     /// alone only formats substitutions; it doesn't select the translated string.
-    static var bundle: Bundle { bundles[current] ?? .main }
+    static var bundle: Bundle { bundle(for: current) ?? .main }
+    static func bundle(for language: String) -> Bundle? { bundles[language] }
     private static let bundles: [String: Bundle] = Dictionary(uniqueKeysWithValues: supported.compactMap { code in
         guard let path = Bundle.main.path(forResource: code, ofType: "lproj"),
               let bundle = Bundle(path: path) else { return nil }

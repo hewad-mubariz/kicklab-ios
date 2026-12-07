@@ -216,7 +216,7 @@ struct RootShellView: View {
                 Label("Home", systemImage: "house")
             }
             Tab(value: AppTab.learn) {
-                LearnHubView()
+                LearnHubView(isSelected: selectedTab == .learn)
             } label: {
                 Label("Learn", systemImage: "graduationcap")
             }

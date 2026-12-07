@@ -26,8 +26,6 @@ final class CoachScene {
         camera.camera?.wantsHDR = true
         camera.camera?.wantsExposureAdaptation = false
         camera.camera?.exposureOffset = -0.7
-        camera.camera?.screenSpaceAmbientOcclusionIntensity = 0.8
-        camera.camera?.screenSpaceAmbientOcclusionRadius = 0.18
         camera.camera?.zNear = 0.1
         camera.camera?.zFar = 30
         camera.position = SCNVector3(2.5, 1.9, 6)
@@ -38,8 +36,7 @@ final class CoachScene {
         light(.omni, intensity: 70, color: StudioColor(red: 0.71, green: 0.85, blue: 0.82, alpha: 1), position: SCNVector3(2, 3, -2))
 
         let surface = SCNFloor()
-        surface.reflectivity = 0.07
-        surface.reflectionFalloffEnd = 1.8
+        surface.reflectivity = 0
         surface.firstMaterial = material(StudioColor(red: 0.035, green: 0.055, blue: 0.045, alpha: 1))
         let ground = SCNNode(geometry: surface)
         ground.position.y = -0.003
@@ -105,11 +102,6 @@ final class CoachScene {
         if type == .spot {
             n.look(at: SCNVector3(0, 0.7, 0))
             n.light?.spotOuterAngle = 75
-            n.light?.castsShadow = true
-            n.light?.shadowRadius = 5
-            n.light?.shadowMapSize = CGSize(width: 1024, height: 1024)
-            n.light?.shadowSampleCount = 16
-            n.light?.shadowColor = StudioColor.black.withAlphaComponent(0.65)
         }
         scene.rootNode.addChildNode(n)
     }

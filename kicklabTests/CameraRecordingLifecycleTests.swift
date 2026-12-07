@@ -1,11 +1,63 @@
 import AVFoundation
 import Photos
+import SwiftUI
 import XCTest
 @testable import kicklab
 
 /// Device integration checks: exercise real capture callbacks, model loading
 /// and file writing, rather than asserting a stand-alone state flag.
 final class CameraRecordingLifecycleTests: XCTestCase {
+    @MainActor
+    func testLessonWatchdogReportsMissingFramesAndRecovery() async {
+        let log = LessonCameraLog()
+        let stalled = expectation(description: "No frames arrived")
+        let recovered = expectation(description: "Frames resumed")
+        log.start(session: AVCaptureSession(), context: "watchdog-regression") { paused in
+            if paused { stalled.fulfill() } else { recovered.fulfill() }
+        }
+        defer { log.stop() }
+        log.expectingFrames(true)
+        await fulfillment(of: [stalled], timeout: 10)
+        log.frame()
+        await fulfillment(of: [recovered], timeout: 4)
+    }
+
+    @MainActor
+    func testTutorKeepsSelectedLensAndDeliversFramesOnBothCameras() async throws {
+        try XCTSkipUnless(AVCaptureDevice.authorizationStatus(for: .video) == .authorized &&
+                          AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: .front) != nil,
+                          "Requires a phone with camera access already granted")
+        let key = "juggledude.learn.camera.position"
+        let previous = UserDefaults.standard.object(forKey: key)
+        defer { UserDefaults.standard.set(previous, forKey: key) }
+        UserDefaults.standard.set("front", forKey: key)
+        let window = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first)
+        for lens in [AVCaptureDevice.Position.back, .front] {
+            let counter = LearnCounter()
+            let preview = UIHostingController(rootView: CameraPreview(session: counter.camera.captureSession, lessonLog: counter.log))
+            preview.view.frame = window.bounds
+            window.addSubview(preview.view)
+            defer { counter.stop(); preview.view.removeFromSuperview() }
+            counter.start(context: "lens-regression")
+            try await waitFor { counter.canSwitch }
+            XCTAssertNotEqual(counter.position, lens, "A new lesson should remember the last selected lens")
+            counter.flip()
+            try await waitFor { counter.position == lens && counter.state == .ready }
+            try await Task.sleep(for: .seconds(1))
+            XCTAssertEqual(counter.position, lens, "Readiness must not flip the lens back")
+            XCTAssertTrue(counter.begin())
+            try await waitFor { counter.camera.isRecording && counter.camera.recordingElapsed >= 25 }
+            XCTAssertGreaterThan(counter.camera.processedFrames, 3)
+            XCTAssertFalse(counter.camera.captureSession.inputs.contains { ($0 as? AVCaptureDeviceInput)?.device.hasMediaType(.audio) == true })
+            XCTAssertFalse(counter.stalled)
+            counter.stop()
+            try await waitFor { !counter.camera.isFinishingRecording }
+            XCTAssertNil(counter.camera.recordingError)
+        }
+        // Let the tutor finish removing its temporary recording before the host exits.
+        try await Task.sleep(for: .seconds(4))
+    }
+
     @MainActor
     func testVideoOnlyRecordsBothLensesWithoutTrackingAndCanReopen() async throws {
         try requireCamera()

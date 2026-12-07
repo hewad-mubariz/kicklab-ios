@@ -1,16 +1,34 @@
 import AVFoundation
 import SwiftUI
 
-/// Captured coach clips are staged in app data (Application Support/LearnPreview), not in the
-/// bundle: the current renders come from a trial character. Release builds keep the built-in
-/// coach until licensed clips ship.
+/// The shipped lesson uses an animated model. Local development studies can also be clip pairs.
 struct CoachDemoMedia: Equatable {
-    let front: URL
-    let side: URL
-    /// The move whose clip this is. A move can borrow another's clip until it has its own.
-    let move: CoachMove
+    enum Playback: Equatable {
+        case model(URL)
+        case clips(front: URL, side: URL)
+    }
 
-    static func localPreview(for move: CoachMove) -> Self? {
+    let playback: Playback
+    let move: CoachMove
+    var studioBeats: CoachBeatSheet? = nil
+
+    var modelURL: URL? {
+        guard case .model(let url) = playback else { return nil }
+        return url
+    }
+
+    var posterURL: URL? { modelURL?.deletingPathExtension().appendingPathExtension("jpg") }
+
+    private static let packaged: [CoachMove: Self] = {
+        guard let directory = Bundle.main.url(forResource: "CoachAssets", withExtension: "bundle")?
+            .appendingPathComponent("Studio", isDirectory: true) else { return [:] }
+        var media: [CoachMove: Self] = [:]
+        for move in CoachMove.allCases { media[move] = studio(move, in: directory) }
+        return media
+    }()
+
+    static func available(for move: CoachMove) -> Self? {
+        if let media = packaged[move] ?? move.fallback.flatMap({ packaged[$0] }) { return media }
         #if DEBUG
         guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
         return resolve(for: move, in: support.appendingPathComponent("LearnPreview", isDirectory: true))
@@ -19,18 +37,93 @@ struct CoachDemoMedia: Equatable {
         #endif
     }
 
+    private static func studio(_ move: CoachMove, in directory: URL) -> Self? {
+        let prefix = move.stem + "Studio"
+        let model = directory.appendingPathComponent(prefix + ".usdz")
+        guard let timing = try? Data(contentsOf: directory.appendingPathComponent(prefix + ".json")),
+              let track = try? JSONDecoder().decode(StudioClipTiming.self, from: timing),
+              let sheet = track.sheet(for: move) else { return nil }
+        if FileManager.default.isReadableFile(atPath: model.path) {
+            return Self(playback: .model(model), move: move, studioBeats: sheet)
+        }
+        let front = directory.appendingPathComponent(prefix + "Front.mp4")
+        let side = directory.appendingPathComponent(prefix + "Side.mp4")
+        guard FileManager.default.isReadableFile(atPath: front.path),
+              FileManager.default.isReadableFile(atPath: side.path) else { return nil }
+        return Self(playback: .clips(front: front, side: side), move: move, studioBeats: sheet)
+    }
+
     static func resolve(for move: CoachMove, in directory: URL) -> Self? {
         for candidate in [move] + [move.fallback].compactMap({ $0 }) {
+            if let media = studio(candidate, in: directory) { return media }
             let stems = candidate == .touchCatch ? ["TouchCatchSecondRep", candidate.stem] : [candidate.stem]
             for stem in stems {
                 let front = directory.appendingPathComponent("\(stem)Front.mp4")
                 let side = directory.appendingPathComponent("\(stem)Side.mp4")
                 if FileManager.default.isReadableFile(atPath: front.path), FileManager.default.isReadableFile(atPath: side.path) {
-                    return Self(front: front, side: side, move: candidate)
+                    return Self(playback: .clips(front: front, side: side), move: candidate)
                 }
             }
         }
         return nil
+    }
+}
+
+/// Contact frames are zero-based. Ring centres use the lesson player's 600 × 800 canvas.
+private struct StudioClipTiming: Decodable {
+    struct Contact: Decodable {
+        let frame: Int
+        let x: CGFloat
+        let y: CGFloat
+        let world: SIMD3<Float>?
+    }
+
+    let framesPerSecond: Int
+    let frameCount: Int
+    let contacts: [Contact]
+
+    func sheet(for move: CoachMove) -> CoachBeatSheet? {
+        let chips: [String]
+        let opening: String
+        let cues: [(chip: Int, say: String, marksContact: Bool)]
+        if move == .lacesSlow {
+            chips = ["LACES"]
+            opening = "Watch the top of the boot."
+            cues = [(0, "Meet it on your laces.", true)]
+        } else if move == .aroundWorldLift {
+            chips = ["LIFT"]
+            opening = "Watch the lower edge of the ball."
+            cues = [(0, "Brush up and start inwards.", true)]
+        } else if move == .bounceAroundWorld {
+            chips = ["BOUNCE", "LIFT", "CIRCLE", "TOUCH"]
+            opening = "Give it one bounce."
+            cues = [(0, "Let it bounce once.", true), (1, "Brush up under the edge.", true),
+                    (2, "Bring your foot over the ball.", false), (3, "Meet it again with the same foot.", true)]
+        } else if move == .aroundTheWorld {
+            chips = ["SET", "LIFT", "CIRCLE", "TOUCH"]
+            opening = "Start with a steady juggle."
+            cues = [(0, "One steady touch.", true), (1, "Brush up and start inwards.", true),
+                    (2, "Over the ball, then down the outside.", false), (3, "Same foot. Juggle on.", true)]
+        } else {
+            guard let template = CoachBeatSheet.clip(move) else { return nil }
+            chips = template.chips
+            opening = template.opening
+            let beats = move == .touchCatch ? template.beats.prefix(chips.count) : template.beats[...]
+            cues = beats.map { ($0.chip, $0.say, $0.ring != nil) }
+        }
+        guard framesPerSecond > 0, frameCount > 0, contacts.count == cues.count else { return nil }
+        var beats: [CoachBeat] = []
+        var lastFrame = -1
+        for (pose, beat) in zip(contacts, cues) {
+            guard pose.frame > lastFrame, pose.frame < frameCount, (0...600).contains(pose.x),
+                  (0...800).contains(pose.y) else { return nil }
+            beats.append(CoachBeat(time: Double(pose.frame) / Double(framesPerSecond), chip: beat.chip,
+                                   say: beat.say, ring: beat.marksContact ? CGPoint(x: pose.x, y: pose.y) : nil,
+                                   worldContact: beat.marksContact ? pose.world : nil))
+            lastFrame = pose.frame
+        }
+        return CoachBeatSheet(duration: Double(frameCount) / Double(framesPerSecond), chips: chips,
+                              opening: opening, beats: beats)
     }
 }
 

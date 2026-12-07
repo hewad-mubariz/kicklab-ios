@@ -169,6 +169,58 @@ final class LearningCoachTests: XCTestCase {
     }
 
     @MainActor
+    func testCoachUsesHighestInstalledEnglishVoiceQuality() throws {
+        let voice = try XCTUnwrap(LearningCoach.utterance("Lift and circle.")?.voice)
+        let english = AVSpeechSynthesisVoice.speechVoices().filter {
+            $0.language.split(separator: "-").first == "en" &&
+            $0.voiceTraits.intersection([.isNoveltyVoice, .isPersonalVoice]).isEmpty
+        }
+        let highest = try XCTUnwrap(english.map { $0.quality.rawValue }.max())
+        XCTAssertEqual(voice.quality.rawValue, highest)
+        XCTAssertTrue(english.contains { $0.identifier == voice.identifier })
+        let accents = english.filter { $0.quality.rawValue == highest }.map(\.language)
+        if let preferredAccent = ["en-GB", "en-US"].first(where: accents.contains) {
+            XCTAssertEqual(voice.language, preferredAccent)
+        }
+        let rows = english.map { "\($0.name) | \($0.language) | \($0.quality.rawValue) | \($0.identifier)" }.sorted()
+        let report = XCTAttachment(string: (["Selected: \(voice.identifier)"] + rows).joined(separator: "\n"))
+        report.name = "English coach voice inventory"
+        report.lifetime = .keepAlways
+        add(report)
+    }
+
+    @MainActor
+    func testVoiceUsesTheLessonLanguageAndFallsBackWithEnglishWords() throws {
+        let regular = AVSpeechSynthesisVoice.speechVoices().filter {
+            $0.voiceTraits.intersection([.isNoveltyVoice, .isPersonalVoice]).isEmpty
+        }
+        let english = try XCTUnwrap(regular.first { $0.language.hasPrefix("en-") })
+        let german = try XCTUnwrap(regular.filter { $0.language.hasPrefix("de-") }.max { $0.quality.rawValue < $1.quality.rawValue })
+        let cue = LearnLesson.lesson("touch-catch").cue
+        let local = try XCTUnwrap(LearningCoach.utterance("Try one. %@", arguments: [cue], language: "de",
+                                                        voices: [english, german]))
+        XCTAssertEqual(local.voice?.identifier, german.identifier)
+        XCTAssertEqual(local.speechString, "Erster Versuch. Ein sanfter Kontakt. Dann fangen und neu ansetzen.")
+        let fallback = try XCTUnwrap(LearningCoach.utterance("Try one. %@", arguments: [cue], language: "de", voices: [english]))
+        XCTAssertEqual(fallback.voice?.identifier, english.identifier)
+        XCTAssertEqual(fallback.speechString, "Try one. A gentle touch. Then catch and reset.")
+        XCTAssertNil(LearningCoach.utterance(cue, language: "fr", voices: [german]))
+    }
+
+    @MainActor
+    func testAllLessonAndPracticeCuesHaveSpeechInEveryAppLanguage() {
+        for language in AppLanguage.supported {
+            for lesson in LearnLesson.all where !lesson.cue.isEmpty {
+                for cue in [lesson.cue] + lesson.practiceCues {
+                    XCTAssertNotNil(CoachSpeech.translation(cue, arguments: [], language: language), "\(language): \(cue)")
+                }
+            }
+        }
+        XCTAssertEqual(CoachSpeech.text("%d. %@ Try %d, when you're ready.", arguments: [4, "Nice.", 2], language: "es"),
+                       "4. Muy bien. Intento 2, cuando quieras.")
+    }
+
+    @MainActor
     func testCoachVoiceProducesAudio() async throws {
         let synthesizer = AVSpeechSynthesizer()
         let utterance = try XCTUnwrap(LearningCoach.utterance("Let's try together. A gentle touch. Then catch and reset."))
@@ -198,6 +250,22 @@ final class LearningCoachTests: XCTestCase {
             attachment.lifetime = .keepAlways
             add(attachment)
         }
+    }
+
+    @MainActor
+    func testRequestedVoiceReplaySpeaksOnceWithoutEnablingAutomaticCues() throws {
+        let coach = LearningCoach()
+        let cue = LearnLesson.lesson("touch-catch").cue
+        coach.voiceEnabled = false
+        coach.say(cue)
+        XCTAssertFalse(coach.speaking)
+        try XCTSkipIf(LearningCoach.utterance(cue) == nil, "This device has no compatible speech voice.")
+        coach.replayCue(cue)
+        defer { coach.pause() }
+        XCTAssertTrue(coach.speaking)
+        XCTAssertFalse(coach.voiceEnabled)
+        coach.say(cue)
+        XCTAssertFalse(coach.speaking)
     }
 
     @MainActor

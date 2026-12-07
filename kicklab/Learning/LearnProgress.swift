@@ -32,6 +32,7 @@ final class LearnProgress: ObservableObject {
     static let shared = LearnProgress()
     static let starsKey = "juggledude.learn.stars.v1"
     static let levelKey = "juggledude.learn.level.v1"
+    static let choseLevelKey = "juggledude.learn.choseLevel.v1"
     private static let legacyPractisedKey = "juggledude.learn.practised.v1"
 
     @Published private(set) var stars: [String: Int]
@@ -42,7 +43,7 @@ final class LearnProgress: ObservableObject {
     private let hasClip: (CoachMove) -> Bool
 
     init(defaults: UserDefaults = .standard, hasClip: ((CoachMove) -> Bool)? = nil) {
-        let hasClip = hasClip ?? { CoachDemoMedia.localPreview(for: $0) != nil }
+        let hasClip = hasClip ?? { CoachDemoMedia.available(for: $0) != nil }
         self.defaults = defaults
         self.hasClip = hasClip
         var saved = (defaults.dictionary(forKey: Self.starsKey) as? [String: Int]) ?? [:]
@@ -54,6 +55,15 @@ final class LearnProgress: ObservableObject {
         placedLevel = defaults.string(forKey: Self.levelKey).flatMap(LearnLevel.init(rawValue:))
         available = Self.scan(hasClip)
     }
+
+    #if DEBUG
+    /// Clear the on-device lesson preferences before constructing the Learn tab.
+    static func resetForReview(defaults: UserDefaults = .standard) {
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("juggledude.learn.") {
+            defaults.removeObject(forKey: key)
+        }
+    }
+    #endif
 
     private static func scan(_ hasClip: (CoachMove) -> Bool) -> Set<CoachMove> {
         Set(CoachMove.allCases.filter { $0.motion != nil || hasClip($0) })
@@ -103,7 +113,8 @@ final class LearnProgress: ObservableObject {
     /// The first lesson of every level is open. Each later one opens once the lesson before it has a star.
     func isUnlocked(_ lesson: LearnLesson) -> Bool {
         guard isReady(lesson) else { return false }
-        if lesson.level == .fix { return true }
+        // The trick includes its own beginner progression and a direct practice path.
+        if lesson.level == .fix || lesson.move == .aroundTheWorld { return true }
         // The two-touch drill was already open to everyone in Builder.
         if lesson.move == .twoTouchCatch { return true }
         // Keep the laces lesson open for players who reached it through the old Starter sequence.
@@ -153,7 +164,29 @@ final class LearnProgress: ObservableObject {
         return following
     }
 
+    func feetTried(in drill: LearnFootDrill) -> PractisedFeet? {
+        defaults.string(forKey: "juggledude.learn.feet.\(drill.rawValue)").flatMap(PractisedFeet.init(rawValue:))
+    }
+
+    func previewMove(for lesson: LearnLesson) -> CoachMove {
+        guard lesson.teachesBothSides, let drill = lesson.footDrill else { return lesson.move }
+        return lesson.coaching(feetTried(in: drill)?.untriedFoot).move
+    }
+
+    func setFeetTried(_ feet: PractisedFeet?, in drill: LearnFootDrill) {
+        guard feet != feetTried(in: drill) else { return }
+        objectWillChange.send()
+        defaults.set(feet?.rawValue, forKey: "juggledude.learn.feet.\(drill.rawValue)")
+    }
+
+    var needsLevelChoice: Bool {
+        guard let placedLevel else { return true }
+        // Older versions also saved Starter when the sheet was swiped away.
+        return placedLevel == .starter && stars.isEmpty && !defaults.bool(forKey: Self.choseLevelKey)
+    }
+
     func place(_ level: LearnLevel) {
+        defaults.set(true, forKey: Self.choseLevelKey)
         placedLevel = level
         defaults.set(level.rawValue, forKey: Self.levelKey)
     }

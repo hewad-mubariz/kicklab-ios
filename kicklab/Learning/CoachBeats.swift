@@ -1,8 +1,10 @@
+import Combine
 import SwiftUI
 
 /// Where the coach's demonstration is in its loop. The stage writes it and the caption
 /// and ring read it every frame, so updating it never redraws the page.
-final class CoachClock {
+final class CoachClock: ObservableObject {
+    let objectWillChange = ObservableObjectPublisher()
     private(set) var media: Double = 0
     private(set) var stamp = Date.timeIntervalSinceReferenceDate
     private(set) var rate: Double = 0
@@ -32,6 +34,7 @@ struct CoachBeat: Equatable {
     let say: String
     /// The ball's centre at this touch in the 600 × 800 front clip.
     var ring: CGPoint?
+    var worldContact: SIMD3<Float>? = nil
 }
 
 /// The moments of one demonstration loop: DROP · ONE · TWO · CATCH.
@@ -147,7 +150,7 @@ extension CoachBeatSheet {
 /// What the coach says at this moment of the move: one plain line under the lesson title,
 /// so nothing but the ring sits on top of the coach.
 struct CoachCaption: View {
-    let clock: CoachClock
+    @ObservedObject var clock: CoachClock
     let playing: Bool
     /// Replaces the beat-synced line, e.g. a spoken practice cue.
     var override: String?
@@ -160,21 +163,20 @@ struct CoachCaption: View {
                 .foregroundStyle(.white.opacity(0.8))
                 .lineLimit(1).minimumScaleFactor(0.7)
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .contentTransition(.opacity)
-                .animation(.easeOut(duration: 0.2), value: line)
+                .contentTransition(.identity)
                 .accessibilityIdentifier("learn-caption")
         }
     }
 }
 
-/// A ring that opens around the ball at each touch. Drawn in the clip's own pixel space,
-/// so it only appears on a front-view clip whose touches were measured.
+/// Mark the contact point in the current camera view, including after an orbit or zoom.
 struct CoachTouchRing: View {
-    let clock: CoachClock
+    @ObservedObject var clock: CoachClock
     let playing: Bool
+    var project: ((SIMD3<Float>) -> CGPoint?)?
 
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: !playing && project == nil)) { context in
             let time = clock.time(at: context.date)
             Canvas { canvas, size in
                 guard let sheet = clock.sheet else { return }
@@ -186,7 +188,13 @@ struct CoachTouchRing: View {
                     guard age < 0.45 else { continue }
                     let progress = age / 0.45
                     let radius = (34 + 26 * progress) * scale
-                    let centre = CGPoint(x: ring.x * scale, y: ring.y * scale)
+                    let centre: CGPoint
+                    if let project {
+                        guard let point = beat.worldContact, let projected = project(point) else { continue }
+                        centre = projected
+                    } else {
+                        centre = CGPoint(x: ring.x * scale, y: ring.y * scale)
+                    }
                     let rect = CGRect(x: centre.x - radius, y: centre.y - radius, width: radius * 2, height: radius * 2)
                     canvas.stroke(Path(ellipseIn: rect), with: .color(TrainingHomeStyle.lime.opacity(1 - progress)),
                                   lineWidth: 3.5 * (1 - progress * 0.5))
