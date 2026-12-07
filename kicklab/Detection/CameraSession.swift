@@ -19,8 +19,13 @@ final class CameraSession: NSObject, ObservableObject {
     nonisolated enum Pipeline: Sendable { case juggling, videoOnly }
     private let pipeline: Pipeline
 
-    init(pipeline: Pipeline = .juggling) {
+    private let recordsAudio: Bool
+    private let lessonLog: LessonCameraLog?
+
+    init(pipeline: Pipeline = .juggling, recordsAudio: Bool = true, lessonLog: LessonCameraLog? = nil) {
         self.pipeline = pipeline
+        self.recordsAudio = recordsAudio
+        self.lessonLog = lessonLog
         super.init()
     }
 
@@ -159,7 +164,7 @@ final class CameraSession: NSObject, ObservableObject {
     var captureSession: AVCaptureSession { session }
 
     @MainActor
-    func start() {
+    func start(position preferredPosition: AVCaptureDevice.Position? = nil) {
         wantsPreparedPreview = true
         if previewRequest != nil {
             prepareTracking()
@@ -180,14 +185,23 @@ final class CameraSession: NSObject, ObservableObject {
                 guard let self, !request.isCancelled else { return }
                 // Show the viewfinder first. Preparation runs independently;
                 // capture callbacks still do no analysis until an explicit Record.
-                let configured = self.configure(position: self.currentPosition)
+                let requested = preferredPosition ?? self.currentPosition
+                self.lessonLog?.event("configure requested=\(requested == .front ? "front" : "back")")
+                self.lessonLog?.expectingFrames(true)
+                var configured = self.configure(position: requested)
+                if !configured, preferredPosition != nil, !request.isCancelled {
+                    configured = self.configure(position: requested == .front ? .back : .front)
+                }
+                let actual = self.currentPosition
                 if configured, !request.isCancelled { self.session.startRunning() }
+                let opened = configured && self.session.isRunning
                 Task { @MainActor in
                     guard self.previewRequest === request, !request.isCancelled else { return }
-                    self.isReady = configured
-                    self.status = configured ? "preview only" : "camera unavailable"
+                    self.cameraPosition = actual
+                    self.isReady = opened
+                    self.status = opened ? "preview only" : "camera unavailable"
                     // The viewfinder opens and settles before the tracking model loads beside it.
-                    if configured { self.prepareTracking(after: 0.6) }
+                    if opened { self.prepareTracking(after: 0.6) }
                     else { self.previewRequest = nil }
                 }
             }
@@ -226,9 +240,15 @@ final class CameraSession: NSObject, ObservableObject {
         isReady = false
         sessionQueue.async { [weak self] in
             guard let self, !request.isCancelled else { return }
-            let configured = self.configure(position: next)
+            self.lessonLog?.expectingFrames(true)
+            let previous = self.currentPosition
+            let switched = self.configure(position: next)
+            let configured = switched || (!request.isCancelled && self.configure(position: previous))
+            let actual = self.currentPosition
+            self.lessonLog?.event("switch configured=\(configured) changed=\(switched) lens=\(actual == .front ? "front" : "back")")
             Task { @MainActor in
                 guard self.previewRequest === request, !request.isCancelled else { return }
+                self.cameraPosition = actual
                 self.isReady = configured
                 self.status = configured ? "preview only" : "camera unavailable"
             }
@@ -365,7 +385,7 @@ final class CameraSession: NSObject, ObservableObject {
                 guard !request.isCancelled else { return }
                 if self.pipeline == .videoOnly { self.holdsVideoOrientation = true }
                 // Connected before the first frame, so any preview hitch stays out of the video.
-                let sound = self.connectMicrophone()
+                let sound = self.recordsAudio ? self.connectMicrophone() : nil
                 self.captureQueue.async { beginCapture(sound) }
             }
             // isRecording becomes true when the first frame opens the writer.
@@ -511,7 +531,7 @@ final class CameraSession: NSObject, ObservableObject {
         default: camera = false
         }
         // Sound is asked for once, beside the camera. A no still records, without sound.
-        if camera, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined,
+        if camera, recordsAudio, AVCaptureDevice.authorizationStatus(for: .audio) == .notDetermined,
            Bundle.main.object(forInfoDictionaryKey: "NSMicrophoneUsageDescription") != nil {
             _ = await AVCaptureDevice.requestAccess(for: .audio)
         }
@@ -598,7 +618,6 @@ final class CameraSession: NSObject, ObservableObject {
         session.addInput(input)
         videoInput = input
         currentPosition = position
-        Task { @MainActor in self.cameraPosition = position }
 
         // Only wire the output once.
         if session.outputs.isEmpty {
@@ -684,7 +703,9 @@ final class CameraSession: NSObject, ObservableObject {
 extension CameraSession: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
     func captureOutput(_ output: AVCaptureOutput, didDrop sampleBuffer: CMSampleBuffer,
                        from connection: AVCaptureConnection) {
-        guard output !== soundOutput, let request = captureRecording, !request.isCancelled else { return }
+        guard output !== soundOutput else { return }
+        lessonLog?.drop()
+        guard let request = captureRecording, !request.isCancelled else { return }
         captureStats.captureDrops += 1
     }
 
@@ -695,6 +716,7 @@ extension CameraSession: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
             if let request = captureRecording, !request.isCancelled { recorder.appendSound(sampleBuffer) }
             return
         }
+        lessonLog?.frame()
         // Preview frames too, so exposure has settled before recording starts.
         if let exposureDevice {
             exposureCap.observe(exposureDevice, at: CMTimeGetSeconds(CMSampleBufferGetPresentationTimeStamp(sampleBuffer)))

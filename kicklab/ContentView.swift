@@ -139,9 +139,15 @@ struct FileView: View {
 struct CameraPreview: UIViewRepresentable {
     let session: AVCaptureSession
     var followsDeviceOrientation = false
+    var lessonLog: LessonCameraLog?
 
     func makeUIView(context: Context) -> PreviewView {
         let view = PreviewView()
+        if let lessonLog {
+            view.previewObservation = view.videoPreviewLayer.observe(\.isPreviewing, options: [.initial, .new]) { layer, _ in
+                lessonLog.event("previewLayer=\(layer.isPreviewing)")
+            }
+        }
         view.videoPreviewLayer.session = session
         view.videoPreviewLayer.videoGravity = .resizeAspectFill
         view.followsDeviceOrientation = followsDeviceOrientation
@@ -154,6 +160,7 @@ struct CameraPreview: UIViewRepresentable {
 
     final class PreviewView: UIView {
         var followsDeviceOrientation = false
+        var previewObservation: NSKeyValueObservation?
         private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
         private var rotationObservation: NSKeyValueObservation?
         private var deviceID: String?
