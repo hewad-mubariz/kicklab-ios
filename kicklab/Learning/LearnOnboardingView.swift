@@ -405,7 +405,7 @@ struct LearnOnboardingView: View {
     }
 }
 
-/// Every level as a card, with the coach showing each one. Replaces the level menu and sheet.
+/// Every level as a card, with the coach showing each one, in a sheet over the Learn tab.
 struct LearnLevelsView: View {
     let current: LearnLevel
     let onPick: (LearnLevel) -> Void
@@ -419,16 +419,20 @@ struct LearnLevelsView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 10) {
-                Button { dismiss() } label: {
-                    Image(systemName: "arrow.left").font(.system(size: 16, weight: .semibold))
-                        .frame(width: 44, height: 44).background(TrainingHomeStyle.panel(.dark), in: .circle)
+                HStack(alignment: .top) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text(learnText("Levels")).font(TrainingHomeStyle.display(38, relativeTo: .largeTitle)).accessibilityAddTraits(.isHeader)
+                        Text(learnText("Switch whenever you like. Your stars stay.")).font(.system(size: 14)).foregroundStyle(muted)
+                    }
+                    Spacer()
+                    Button { dismiss() } label: {
+                        Image(systemName: "xmark").font(.system(size: 14, weight: .bold))
+                            .frame(width: 36, height: 36).background(TrainingHomeStyle.panel(.dark), in: .circle)
+                            .frame(width: 44, height: 44).contentShape(.rect)
+                    }
+                    .buttonStyle(.plain).accessibilityLabel(learnText("Close")).accessibilityIdentifier("learn-levels-close")
                 }
-                .buttonStyle(.plain).accessibilityLabel(learnText("Back")).accessibilityIdentifier("learn-levels-back")
-                VStack(alignment: .leading, spacing: 6) {
-                    Text(learnText("Levels")).font(TrainingHomeStyle.display(44, relativeTo: .largeTitle)).accessibilityAddTraits(.isHeader)
-                    Text(learnText("Switch whenever you like. Your stars stay.")).font(.system(size: 14)).foregroundStyle(muted)
-                }
-                .padding(.top, 8).padding(.bottom, 8)
+                .padding(.bottom, 6)
                 ForEach(progress.availableLevels) { level in card(level) }
                 Button { testing = true } label: {
                     Label(learnText("Not sure? Juggle for 30 s and the camera picks."), systemImage: "camera.viewfinder")
@@ -447,13 +451,16 @@ struct LearnLevelsView: View {
                     .accessibilityIdentifier("learn-replay-intro")
                 }
             }
-            .padding(.horizontal, 20).padding(.top, 8).padding(.bottom, 24)
+            .padding(.horizontal, 20).padding(.top, 22).padding(.bottom, 24)
             .frame(maxWidth: 600).frame(maxWidth: .infinity)
         }
-        .background(TrainingHomeStyle.background(.dark).ignoresSafeArea())
+        .scrollBounceBehavior(.basedOnSize)
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
-        .toolbar(.hidden, for: .navigationBar)
+        .presentationDetents([.fraction(0.82), .large])
+        .presentationDragIndicator(.visible)
+        .presentationCornerRadius(30)
+        .presentationBackground(TrainingHomeStyle.background(.dark))
         .accessibilityIdentifier("learn-levels")
         .fullScreenCover(isPresented: $testing) {
             LearnLevelTestView { level in
@@ -472,20 +479,22 @@ struct LearnLevelsView: View {
         return Button { onPick(level) } label: {
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 10) {
-                        Text("\(level.number ?? 1)").font(TrainingHomeStyle.display(34, relativeTo: .title))
+                    HStack(alignment: .firstTextBaseline, spacing: 9) {
+                        Text("\(level.number ?? 1)").font(TrainingHomeStyle.display(30, relativeTo: .title))
                             .foregroundStyle(here ? TrainingHomeStyle.lime : .white)
+                        Text(CoachSpeech.text(level.title)).font(.system(size: 18, weight: .bold))
+                            .lineLimit(1).minimumScaleFactor(0.8)
                         if here {
                             learnMono(learnText("You're here"), size: 9).padding(.horizontal, 8).padding(.vertical, 4)
                                 .background(TrainingHomeStyle.lime, in: .capsule).foregroundStyle(TrainingHomeStyle.buttonInk)
+                                .fixedSize()
                         } else if progress.isComplete(level) {
                             Image(systemName: "checkmark.circle.fill").foregroundStyle(TrainingHomeStyle.lime)
                         }
                     }
-                    Text(CoachSpeech.text(level.title)).font(.system(size: 18, weight: .bold))
                     Text(CoachSpeech.text(level.who)).font(.system(size: 13)).foregroundStyle(muted)
-                        .lineLimit(2).multilineTextAlignment(.leading)
-                    Spacer(minLength: 4)
+                        .lineLimit(1).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                    Spacer(minLength: 2)
                     if done > 0 {
                         HStack(spacing: 8) {
                             GeometryReader { bar in
@@ -505,10 +514,10 @@ struct LearnLevelsView: View {
                 .padding(.horizontal, 16).padding(.vertical, 14)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 CoachStageView(move: progress.showcaseMove(for: level), playing: false, thumbnail: true)
-                    .frame(width: 104)
+                    .frame(width: 88)
                     .clipped()
             }
-            .frame(height: 132)
+            .frame(height: 112)
             .background(TrainingHomeStyle.panel(.dark))
             .clipShape(.rect(cornerRadius: 20))
             .overlay(RoundedRectangle(cornerRadius: 20)

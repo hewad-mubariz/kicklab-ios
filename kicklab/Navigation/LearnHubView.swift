@@ -74,7 +74,7 @@ struct LearnHubView: View {
                     onboarding = false
                 }
             }
-            .navigationDestination(isPresented: $showingLevels) {
+            .sheet(isPresented: $showingLevels) {
                 LearnLevelsView(current: viewingLevel, onPick: { picked in
                     withAnimation(.smooth) {
                         progress.place(picked)
@@ -84,7 +84,7 @@ struct LearnHubView: View {
                 }, onIntro: {
                     showingLevels = false
                     Task { @MainActor in
-                        try? await Task.sleep(for: .seconds(0.45))
+                        try? await Task.sleep(for: .seconds(0.5))
                         onboarding = true
                     }
                 })
