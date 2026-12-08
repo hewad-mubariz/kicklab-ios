@@ -9,6 +9,9 @@ struct CoachStageView: View {
     var clock: CoachClock?
     var thumbnail = false
     var showsRing = false
+    /// How long a cover shows its still before building the live 3D view. Building one stalls the
+    /// main thread (up to ~165 ms the first time), so it waits until the screen's own motion is done.
+    var liveDelay = 0.45
     var onToggle: (() -> Void)?
     @State private var failed: CoachDemoMedia.Playback?
     /// A cover without a clock shows its still until it first plays. After that the live model stays
@@ -47,10 +50,11 @@ struct CoachStageView: View {
         .accessibilityElement(children: onToggle == nil ? .ignore : .contain)
         .accessibilityLabel("Coach demonstration")
         .accessibilityIdentifier("learn-coach-\(move.rawValue)")
-        .task(id: playing) {
-            // Build the 3D scene once the tab or sheet has finished arriving, not during its animation.
+        .task(id: playing ? move : nil) {
+            // Build the 3D scene once the screen has settled, not during its animation. A new move
+            // before then starts the wait again; after that, moves load into the same 3D view.
             guard playing, !thumbnail, clock == nil, !liveModel else { return }
-            try? await Task.sleep(for: .milliseconds(450))
+            try? await Task.sleep(for: .seconds(liveDelay))
             if !Task.isCancelled { liveModel = true }
         }
     }

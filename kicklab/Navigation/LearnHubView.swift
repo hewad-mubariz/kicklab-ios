@@ -13,7 +13,7 @@ struct LearnHubView: View {
     @State private var practiceShortcut: String?
     @State private var fix: LearnFix?
     @State private var afterFix: LearnLesson?
-    /// The first-visit intro takes the whole tab (the tab bar steps aside) until it's finished or skipped,
+    /// The first-visit intro is the whole Learn tab (the tab bar stays) until a level is picked,
     /// so the hub never flashes up underneath it.
     @State private var intro = LearnProgress.shared.offersIntro
     @State private var showingLevels = false
@@ -38,14 +38,13 @@ struct LearnHubView: View {
         NavigationStack {
             ZStack {
                 if intro {
-                    LearnOnboardingView(onFinish: finishIntro, onSkip: skipIntro)
+                    LearnOnboardingView(onFinish: finishIntro)
                         .transition(.opacity.combined(with: .scale(scale: 1.03)))
                 } else {
                     hub.transition(.opacity)
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .toolbar(intro ? .hidden : .visible, for: .tabBar)
             .fullScreenCover(item: $opened, onDismiss: { practiceShortcut = nil }) { lesson in
                 LearnLessonView(lesson: lesson, watchOnly: practiceShortcut != lesson.id && !progress.isUnlocked(lesson) && hasStudioDemo(lesson))
             }
@@ -111,11 +110,6 @@ struct LearnHubView: View {
         }
     }
 
-    private func skipIntro() {
-        progress.markIntroOffered()
-        withAnimation(.smooth(duration: 0.45)) { intro = false }
-    }
-
     private var hub: some View {
         GeometryReader { proxy in
             ScrollView {
@@ -156,7 +150,7 @@ struct LearnHubView: View {
             CoachTouchCover()
         } else {
             CoachStageView(move: move, playing: playing, slow: !thumbnail && move.opensAtHalfSpeed,
-                           side: !thumbnail && move.opensOnSide, thumbnail: thumbnail)
+                           side: !thumbnail && move.opensOnSide, thumbnail: thumbnail, liveDelay: 0.7)
         }
     }
 

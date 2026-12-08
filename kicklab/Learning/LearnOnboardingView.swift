@@ -76,7 +76,7 @@ private struct LearnShowcaseStage: View {
 
     var body: some View {
         ZStack(alignment: .top) {
-            CoachStageView(move: move, playing: playing)
+            CoachStageView(move: move, playing: playing, liveDelay: 1.1)
                 .keyframeAnimator(initialValue: CGFloat(0), trigger: move) { content, dip in
                     content.offset(y: reduceMotion ? 0 : dip)
                 } keyframes: { _ in
@@ -95,98 +95,6 @@ private struct LearnShowcaseStage: View {
                 .frame(height: 120).allowsHitTesting(false)
         }
         .clipped()
-    }
-}
-
-/// The ball that drops onto the first step of the welcome journey, hops along every step to the
-/// last one, then bounces home to the first. Steps are evenly spaced across `width`.
-private struct JourneyBall: View {
-    let steps: Int
-    let width: CGFloat
-    let play: Bool
-    @State private var image: CGImage?
-
-    private struct Hop {
-        /// Which step the ball is over, as a fraction of steps (0 is the first).
-        var step: CGFloat = 0
-        /// Height above the top of the cards, in points (negative is up).
-        var lift: CGFloat = -8
-        var squash: CGFloat = 1
-        var spin: Double = 0
-        var opacity: Double = 1
-    }
-
-    var body: some View {
-        let last = CGFloat(max(0, steps - 1))
-        let slot = width / CGFloat(max(1, steps))
-        ball
-            .keyframeAnimator(initialValue: Hop(), trigger: play) { content, hop in
-                content
-                    .rotationEffect(.degrees(hop.spin))
-                    .scaleEffect(x: 2 - hop.squash, y: hop.squash, anchor: .bottom)
-                    .opacity(play ? hop.opacity : 0)
-                    .position(x: (hop.step + 0.5) * slot, y: hop.lift)
-            } keyframes: { _ in
-                let hopTime = 0.34
-                // Three hops reach the last of four steps; with fewer steps the ball hops on the spot.
-                KeyframeTrack(\.step) {
-                    LinearKeyframe(0, duration: 1.05)
-                    LinearKeyframe(min(1, last), duration: hopTime)
-                    LinearKeyframe(min(2, last), duration: hopTime)
-                    LinearKeyframe(min(3, last), duration: hopTime)
-                    LinearKeyframe(last, duration: 0.25)
-                    LinearKeyframe(0, duration: 0.6)
-                }
-                KeyframeTrack(\.lift) {
-                    MoveKeyframe(-96)
-                    LinearKeyframe(-96, duration: 0.45)
-                    CubicKeyframe(-8, duration: 0.32)
-                    CubicKeyframe(-24, duration: 0.14)
-                    CubicKeyframe(-8, duration: 0.14)
-                    CubicKeyframe(-40, duration: hopTime / 2)
-                    CubicKeyframe(-8, duration: hopTime / 2)
-                    CubicKeyframe(-40, duration: hopTime / 2)
-                    CubicKeyframe(-8, duration: hopTime / 2)
-                    CubicKeyframe(-40, duration: hopTime / 2)
-                    CubicKeyframe(-8, duration: hopTime / 2)
-                    LinearKeyframe(-8, duration: 0.25)
-                    CubicKeyframe(-74, duration: 0.3)
-                    CubicKeyframe(-8, duration: 0.3)
-                    CubicKeyframe(-17, duration: 0.12)
-                    CubicKeyframe(-8, duration: 0.12)
-                }
-                KeyframeTrack(\.squash) {
-                    LinearKeyframe(1, duration: 0.77)
-                    LinearKeyframe(0.7, duration: 0.04)
-                    SpringKeyframe(1, duration: 0.24, spring: .bouncy)
-                    LinearKeyframe(1, duration: 3 * hopTime + 0.81)
-                    LinearKeyframe(0.72, duration: 0.04)
-                    SpringKeyframe(1, duration: 0.26, spring: .bouncy)
-                }
-                KeyframeTrack(\.spin) {
-                    MoveKeyframe(-40)
-                    LinearKeyframe(-40, duration: 0.45)
-                    LinearKeyframe(680, duration: 2.6)
-                    SpringKeyframe(720, duration: 0.4)
-                }
-                KeyframeTrack(\.opacity) {
-                    MoveKeyframe(0)
-                    LinearKeyframe(0, duration: 0.45)
-                    LinearKeyframe(1, duration: 0.12)
-                }
-            }
-            .frame(width: width, height: 1, alignment: .topLeading)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .task { image = await HomeBallArt.loadClassic().first }
-    }
-
-    @ViewBuilder private var ball: some View {
-        if let image {
-            Image(decorative: image, scale: 1).resizable().frame(width: 18, height: 18)
-        } else {
-            Circle().fill(.white).frame(width: 18, height: 18)
-        }
     }
 }
 
@@ -226,9 +134,9 @@ private func learnMono(_ text: String, size: CGFloat = 11) -> Text {
 /// picks the level while he acts out each answer, then only that level's lessons appear.
 /// The coach stays on stage the whole way; each page arrives with a short, playful choreography.
 struct LearnOnboardingView: View {
-    /// The level to save, and whether to open its first lesson straight away.
+    /// The level to save, and whether to open its first lesson straight away. There is no skip:
+    /// Learn starts from the level the player picks.
     let onFinish: (LearnLevel, Bool) -> Void
-    let onSkip: () -> Void
     @ObservedObject private var progress = LearnProgress.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private enum Page: Int { case welcome, level, path }
@@ -266,7 +174,7 @@ struct LearnOnboardingView: View {
             let top = proxy.safeAreaInsets.top
             VStack(spacing: 0) {
                 LearnShowcaseStage(move: stageMove, playing: !reduceMotion && !testing,
-                                   height: proxy.size.height * 0.4 + top, top: top)
+                                   height: proxy.size.height * 0.38 + top, top: top)
                     .overlay(alignment: .topLeading) {
                         cornerButton.padding(.leading, 16).padding(.top, top + 6)
                     }
@@ -314,10 +222,7 @@ struct LearnOnboardingView: View {
     }
 
     @ViewBuilder private var cornerButton: some View {
-        if page == .welcome {
-            learnRoundBack(label: learnText("Not now"), identifier: "learn-onboarding-close", icon: "xmark", action: onSkip)
-                .transition(.scale.combined(with: .opacity))
-        } else {
+        if page != .welcome {
             learnRoundBack(identifier: "learn-onboarding-back") { go(page == .path ? .level : .welcome) }
                 .transition(.scale.combined(with: .opacity))
         }
@@ -375,9 +280,6 @@ struct LearnOnboardingView: View {
             }
             .frame(width: journeyWidth, height: 84, alignment: .topLeading)
             .allowsHitTesting(false)
-        }
-        .overlay(alignment: .topLeading) {
-            JourneyBall(steps: steps.count, width: journeyWidth, play: shown && !reduceMotion)
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { journeyWidth = $0 }
         .accessibilityElement(children: .ignore)

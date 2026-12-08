@@ -195,7 +195,7 @@ final class LearnProgress: ObservableObject {
         return placedLevel == .starter && stars.isEmpty && !defaults.bool(forKey: Self.choseLevelKey)
     }
 
-    /// The first-visit intro opens by itself once. After a skip the level chip still offers every level.
+    /// The first-visit intro fills Learn until a level is picked; after that the level chip offers every level.
     var offersIntro: Bool { needsLevelChoice && !defaults.bool(forKey: Self.introOfferedKey) }
 
     func markIntroOffered() {
