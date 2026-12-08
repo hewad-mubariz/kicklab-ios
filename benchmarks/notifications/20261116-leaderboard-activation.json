@@ -1,0 +1,58 @@
+{
+  "date": "2026-11-16",
+  "project_ref": "shbdsjvpjdtqbiaevrxy",
+  "branch": "feature/leaderboard-editor-upgrade",
+  "base_commit": "822ca4f0",
+  "migration": "202611160001_leaderboard_notifications.sql",
+  "function": {
+    "name": "send-leaderboard-push",
+    "id": "45d0e7fe-25dc-4c4b-9eed-ecaddc3e9cca",
+    "version": 1,
+    "status": "ACTIVE",
+    "verify_jwt": false,
+    "authentication": "Existing server-only PUSH_SEND_SECRET; verified before request parsing or DB access"
+  },
+  "activation": {
+    "verified_at_utc": "2026-11-16T15:23:19Z",
+    "enabled": true,
+    "seeded_board_rows": 1,
+    "watched_accounts": 1,
+    "pending_events": 0,
+    "deliveries_created": 0,
+    "preferences_changed": false,
+    "test_alerts_sent": false
+  },
+  "scheduler": {
+    "job_id": 4,
+    "name": "juggledude-leaderboard-notifications",
+    "interval_minutes": 5,
+    "active": true,
+    "first_run_utc": "2026-11-16T15:25:00Z",
+    "first_run_status": "succeeded",
+    "http_request_id": 8957,
+    "http_status": 200,
+    "response": {"enabled": true, "busy": false, "observed": 1, "seeded": 0, "claimed": 0, "accepted": 0, "rejected": 0, "unknown": 0}
+  },
+  "verification": {
+    "unauthenticated_send": "401 operator_required; no provider call",
+    "authenticated_preview": "HTTP 200; disabled, watching 0, pending 0 before activation",
+    "deno_tests": "20 passed, 0 failed across practice, scheduled practice and leaderboard sender",
+    "deno_type_check": "send-leaderboard-push passed with Deno 2.9.6",
+    "database_tests": "Full isolated PostgreSQL account/backend suite passed, including new rank-alert scenarios",
+    "existing_production_transport": "19 practice pushes accepted by APNs in the preceding seven days; latest acceptance 2026-11-16T14:00:06Z",
+    "rank_alert_device_delivery": "Not exercised; no synthetic rank changes or alerts were sent to production players"
+  },
+  "behavior": {
+    "boards": ["week", "all_time"],
+    "trigger": "Global rank drops observed after a baseline; no named-rival inference",
+    "eligibility": "Signed-in, visible, non-deleting profile; explicit leaderboard opt-in; current production registration with route version >= 1",
+    "account_cap": "One alert per rolling 24 hours across boards and devices; freshest eligible phone; weekly preferred",
+    "delivery_hours": "09:00 inclusive to 21:00 exclusive in last synchronized installation time zone",
+    "practice_spacing": "Wait at least two hours after a pending, accepted or ambiguous practice push",
+    "event_expiry_hours": 24,
+    "delivery_retention_days": 30,
+    "locales": ["en", "de", "es", "fr", "pt-BR"],
+    "tap": "Existing 1.2.0 leaderboard-update route opens leaderboard; does not select a board tab",
+    "new_ios_build_required": false
+  }
+}

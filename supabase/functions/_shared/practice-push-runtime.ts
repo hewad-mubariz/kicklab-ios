@@ -1,4 +1,5 @@
 import type { DuePracticeBatch } from './scheduled-practice-push.ts';
+import type { LeaderboardBatch } from './leaderboard-push.ts';
 import { Claim, PushDatabase, PushError, PushProvider, Registration, hex, uuid } from './practice-push.ts';
 
 export class SupabasePushDatabase implements PushDatabase {
@@ -46,6 +47,12 @@ export class SupabasePushDatabase implements PushDatabase {
   claimDue(preview:boolean,installationID:string|null) {
     return this.rpc<DuePracticeBatch>('claim_due_practice_reminders',{p_limit:50,p_preview:preview,p_installation_id:installationID});
   }
+  claimLeaderboard(preview:boolean) {
+    return this.rpc<LeaderboardBatch>('claim_leaderboard_pushes',{p_preview:preview});
+  }
+  async finishLeaderboard(deliveryID:string,status:'accepted'|'rejected'|'unknown',reason:string|null,invalidToken:string|null) {
+    await this.rpc('finish_leaderboard_push',{p_delivery_id:deliveryID,p_status:status,p_reason:reason,p_invalid_token:invalidToken});
+  }
   claim(installationID:string,deliveryID:string,preview:boolean) {
     return this.rpc<Claim>('claim_practice_push',{p_installation_id:installationID,p_delivery_id:deliveryID,p_preview:preview});
   }
@@ -60,7 +67,8 @@ export type APNsKey = {teamID:string;keyID:string;privateKey:string};
 export class ApplePushProvider implements PushProvider {
   private tokens = new Map<string,{value:string;created:number}>();
   private client?: Deno.HttpClient;
-  constructor(private keys: Record<string,APNsKey>, private fetcher?: typeof fetch, private now = () => Date.now(), private timeoutMs = 15000) {}
+  constructor(private keys: Record<string,APNsKey>, private fetcher?: typeof fetch, private now = () => Date.now(), private timeoutMs = 15000,
+    private collapseID: 'training-invite'|'leaderboard-update' = 'training-invite') {}
   close() { this.client?.close(); }
   private async authorization(environment:string) {
     const key = this.keys[environment];
@@ -83,7 +91,7 @@ export class ApplePushProvider implements PushProvider {
     const options: RequestInit & {client?:Deno.HttpClient} = {
       method:'POST',headers:{authorization:`bearer ${authorization}`,'content-type':'application/json',
         'apns-topic':installation.bundle_id!,'apns-push-type':'alert','apns-priority':'10','apns-id':deliveryID,
-        'apns-expiration':String(Math.floor(this.now()/1000)+3600),'apns-collapse-id':'training-invite'},
+        'apns-expiration':String(Math.floor(this.now()/1000)+3600),'apns-collapse-id':this.collapseID},
       body:JSON.stringify(payload),signal:AbortSignal.timeout(this.timeoutMs),redirect:'error',
     };
     if (!this.fetcher) {
@@ -97,7 +105,7 @@ export class ApplePushProvider implements PushProvider {
   }
 }
 
-export function pushRuntime(providerTimeoutMs = 15000) {
+export function pushRuntime(providerTimeoutMs = 15000, collapseID: 'training-invite'|'leaderboard-update' = 'training-invite') {
   const keys = JSON.parse(Deno.env.get('SUPABASE_SECRET_KEYS') ?? '{}');
   const serviceKey = keys.default ?? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '';
   const teamID = Deno.env.get('APNS_TEAM_ID') ?? '';
@@ -108,7 +116,7 @@ export function pushRuntime(providerTimeoutMs = 15000) {
   }
   return {
     db:new SupabasePushDatabase(Deno.env.get('SUPABASE_URL')!,serviceKey),
-    provider:new ApplePushProvider(providerKeys,undefined,() => Date.now(),providerTimeoutMs), operatorSecret:Deno.env.get('PUSH_SEND_SECRET') ?? '',
+    provider:new ApplePushProvider(providerKeys,undefined,() => Date.now(),providerTimeoutMs,collapseID), operatorSecret:Deno.env.get('PUSH_SEND_SECRET') ?? '',
     clientHash:async (req:Request) => {
       // Best-effort gateway rate limiting, not an authentication mechanism.
       // Raw IPs are never saved. Ownership still requires the installation secret.
