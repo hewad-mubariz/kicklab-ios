@@ -33,12 +33,17 @@ final class LearnProgress: ObservableObject {
     static let starsKey = "juggledude.learn.stars.v1"
     static let levelKey = "juggledude.learn.level.v1"
     static let choseLevelKey = "juggledude.learn.choseLevel.v1"
+    static let introOfferedKey = "juggledude.learn.introOffered.v1"
     private static let legacyPractisedKey = "juggledude.learn.practised.v1"
 
     @Published private(set) var stars: [String: Int]
     @Published private(set) var placedLevel: LearnLevel?
     /// Moves this device can show: the built-in coach's, plus any with an installed clip.
-    @Published private(set) var available: Set<CoachMove>
+    @Published private(set) var available: Set<CoachMove> {
+        didSet { if available != oldValue { readyLessons = [:] } }
+    }
+    /// Each level's ready lessons. Drawing Learn asks for these dozens of times per update.
+    private var readyLessons: [LearnLevel: [LearnLesson]] = [:]
     private let defaults: UserDefaults
     private let hasClip: (CoachMove) -> Bool
 
@@ -84,7 +89,12 @@ final class LearnProgress: ObservableObject {
         isReady(LearnLesson.lesson(fix.lessonID)) && (fix.opensLesson || (available.contains(fix.mistake) && available.contains(fix.fix)))
     }
     var readyFixes: [LearnFix] { LearnFix.all.filter(isReady) }
-    func lessons(in level: LearnLevel) -> [LearnLesson] { LearnLesson.lessons(in: level).filter(isReady) }
+    func lessons(in level: LearnLevel) -> [LearnLesson] {
+        if let cached = readyLessons[level] { return cached }
+        let list = LearnLesson.lessons(in: level).filter(isReady)
+        readyLessons[level] = list
+        return list
+    }
     var availableLevels: [LearnLevel] { LearnLevel.ladder.filter { !lessons(in: $0).isEmpty } }
 
     /// Keep saved placement intact while showing a level with a demonstration today.
@@ -183,6 +193,13 @@ final class LearnProgress: ObservableObject {
         guard let placedLevel else { return true }
         // Older versions also saved Starter when the sheet was swiped away.
         return placedLevel == .starter && stars.isEmpty && !defaults.bool(forKey: Self.choseLevelKey)
+    }
+
+    /// The first-visit intro opens by itself once. After a skip the level chip still offers every level.
+    var offersIntro: Bool { needsLevelChoice && !defaults.bool(forKey: Self.introOfferedKey) }
+
+    func markIntroOffered() {
+        defaults.set(true, forKey: Self.introOfferedKey)
     }
 
     func place(_ level: LearnLevel) {

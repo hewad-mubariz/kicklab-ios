@@ -20,6 +20,8 @@ struct RootShellView: View {
     @State private var showImport = false
     @State private var importedVideo: PhotosPickerItem?
     @State private var selectedTab: AppTab = Self.launchTab
+    /// Which side the newly chosen tab slides in from.
+    @State private var tabDirection: CGFloat = 1
     @State private var showsHistory = false
     @State private var showsUpdateAlert = false
     @ObservedObject private var updateNotice = AppUpdateNotice.shared
@@ -32,6 +34,11 @@ struct RootShellView: View {
         let name = account.user == nil ? guestName : (player.profile?.displayName ?? account.user?.name ?? "")
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         return trimmed.isEmpty ? nil : trimmed
+    }
+
+    private var homePhoto: HomeProfilePhoto {
+        HomeProfilePhoto(accountPhoto: account.user == nil ? nil : player.avatarData,
+                         guestVersion: account.user == nil ? guestPhotoVersion : nil)
     }
 
     /// Debug review captures can open on a tab: `--open-tab learn`.
@@ -190,52 +197,67 @@ struct RootShellView: View {
     }
 
     private var mainTabs: some View {
-        TabView(selection: $selectedTab) {
+        TabView(selection: Binding(get: { selectedTab }, set: { select($0) })) {
             Tab(value: AppTab.home) {
-                HomeSessionsObserver(store: player.history) { sessions in
-                    HomeView(
-                        personalBest: accountBest,
-                        onJuggling: { capture = HomeCapture(mode: .juggling) },
-                        onPowerShot: { capture = HomeCapture(mode: .powerShot) },
-                        onImport: { showImport = true },
-                        onProfile: { showsProfile = true },
-                        onSetupGuide: { sheet = .setup },
-                        onLeaderboard: { selectedTab = .leaderboard },
-                        onLeaderboardRules: { sheet = .leaderboardRules },
-                        onHistory: { showsHistory = true },
-                        profileZoom: zoom,
-                        showsDestinationShortcuts: false,
-                        sessions: sessions,
-                        playerName: homeName,
-                        onGoal: { target in capture = HomeCapture(mode: .juggling, challengeTarget: target) },
-                        profilePhoto: HomeProfilePhoto(accountPhoto: account.user == nil ? nil : player.avatarData,
-                                                       guestVersion: account.user == nil ? guestPhotoVersion : nil)
-                    )
+                StableTab(key: HomeTabKey(best: accountBest, name: homeName, photo: homePhoto, zoom: zoom,
+                                          store: ObjectIdentifier(player.history))) {
+                    HomeSessionsObserver(store: player.history) { sessions in
+                        HomeView(
+                            personalBest: accountBest,
+                            onJuggling: { capture = HomeCapture(mode: .juggling) },
+                            onPowerShot: { capture = HomeCapture(mode: .powerShot) },
+                            onImport: { showImport = true },
+                            onProfile: { showsProfile = true },
+                            onSetupGuide: { sheet = .setup },
+                            onLeaderboard: { select(.leaderboard) },
+                            onLeaderboardRules: { sheet = .leaderboardRules },
+                            onHistory: { showsHistory = true },
+                            profileZoom: zoom,
+                            showsDestinationShortcuts: false,
+                            sessions: sessions,
+                            playerName: homeName,
+                            onGoal: { target in capture = HomeCapture(mode: .juggling, challengeTarget: target) },
+                            profilePhoto: homePhoto
+                        )
+                    }
                 }
+                .equatable()
+                .tabArrival(selectedTab == .home, from: tabDirection)
             } label: {
                 Label("Home", systemImage: "house")
             }
             Tab(value: AppTab.learn) {
                 LearnHubView(isSelected: selectedTab == .learn)
+                    .tabArrival(selectedTab == .learn, from: tabDirection)
             } label: {
                 Label("Learn", systemImage: "graduationcap")
             }
             Tab(value: AppTab.challenges) {
-                JugglingChallengesView(personalBest: accountBest) { target in
-                    capture = HomeCapture(mode: .juggling, challengeTarget: target)
+                StableTab(key: accountBest) {
+                    JugglingChallengesView(personalBest: accountBest) { target in
+                        capture = HomeCapture(mode: .juggling, challengeTarget: target)
+                    }
                 }
+                .equatable()
+                .tabArrival(selectedTab == .challenges, from: tabDirection)
             } label: {
                 Label("Challenges", systemImage: "flag.checkered")
             }
             Tab(value: AppTab.wallGame) {
-                WallGameHubView(onClose: { selectedTab = .home })
+                StableTab(key: 0) { WallGameHubView(onClose: { select(.home) }) }
+                    .equatable()
+                    .tabArrival(selectedTab == .wallGame, from: tabDirection)
             } label: {
                 Label("Wall Game", systemImage: "square.grid.3x2")
             }
             Tab(value: AppTab.leaderboard) {
-                LeaderboardView(yourName: account.user?.name, onRecord: {
-                    capture = HomeCapture(mode: .juggling)
-                })
+                StableTab(key: account.user?.name) {
+                    LeaderboardView(yourName: account.user?.name, onRecord: {
+                        capture = HomeCapture(mode: .juggling)
+                    })
+                }
+                .equatable()
+                .tabArrival(selectedTab == .leaderboard, from: tabDirection)
             } label: {
                 Label("Leaderboard", systemImage: "trophy")
             }
@@ -245,6 +267,22 @@ struct RootShellView: View {
         // can be dragged across. It stays on screen while a tab scrolls (the owner prefers it that way).
         .tabBarStaysVisible()
         .sensoryFeedback(.selection, trigger: selectedTab)
+        #if DEBUG
+        // Frame checks: `--tab-tour` switches tabs by itself while Instruments records.
+        .task {
+            guard ProcessInfo.processInfo.arguments.contains("--tab-tour") else { return }
+            let stops: [AppTab] = [.learn, .challenges, .learn, .home, .challenges, .home, .learn, .leaderboard]
+            do {
+                try await Task.sleep(for: .seconds(5))
+                for _ in 0..<3 {
+                    for tab in stops {
+                        select(tab)
+                        try await Task.sleep(for: .seconds(1.6))
+                    }
+                }
+            } catch { return }
+        }
+        #endif
         // A leaderboard place belongs to the account that earned it.
         .onChange(of: account.user?.id) { _, _ in
             JuggleWidgetData.update { data in data.weekRank = nil; data.allTimeRank = nil }
@@ -285,8 +323,17 @@ struct RootShellView: View {
         // Wait for active work to close. A tap never starts recording or discards a replay.
         switch request.destination {
         case .practice: capture = HomeCapture(mode: .juggling)
-        case .leaderboard: selectedTab = .leaderboard
+        case .leaderboard: select(.leaderboard)
         }
+    }
+
+    /// Every tab change goes through here so the new tab knows which side to slide in from.
+    private func select(_ tab: AppTab) {
+        if tab != selectedTab, let from = AppTab.allCases.firstIndex(of: selectedTab),
+           let to = AppTab.allCases.firstIndex(of: tab) {
+            tabDirection = to > from ? 1 : -1
+        }
+        selectedTab = tab
     }
 
     private var hasPresentedScreen: Bool {
@@ -299,6 +346,24 @@ struct RootShellView: View {
             .flatMap(\.windows).filter(\.isKeyWindow)
             .compactMap(\.rootViewController).contains(where: isPresenting)
     }
+}
+
+/// Redraws a tab only when its data changes. Tab actions are closures SwiftUI can't compare, so
+/// without this every tab switch rebuilt every tab, the Challenges path and Home included.
+private struct StableTab<Key: Equatable, Content: View>: View, Equatable {
+    let key: Key
+    @ViewBuilder let content: () -> Content
+
+    static func == (lhs: Self, rhs: Self) -> Bool { lhs.key == rhs.key }
+    var body: some View { content() }
+}
+
+private struct HomeTabKey: Equatable {
+    let best: Int
+    let name: String?
+    let photo: HomeProfilePhoto
+    let zoom: Namespace.ID
+    let store: ObjectIdentifier
 }
 
 private struct HomeCapture: Identifiable {

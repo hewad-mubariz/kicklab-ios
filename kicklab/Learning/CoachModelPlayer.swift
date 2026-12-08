@@ -12,13 +12,22 @@ struct CoachModelPlayer: View {
     let side: Bool
     let clock: CoachClock?
     let showsRing: Bool
+    /// Shown in place of a spinner until the model has loaded, then faded out.
+    var poster: UIImage? = nil
     let onToggle: (() -> Void)?
     let onFailure: () -> Void
     @Environment(\.scenePhase) private var scenePhase
     @StateObject private var studio = CoachModelStudio()
     @State private var scrubbing = false
+    @State private var onScreen = false
+    /// The scene is detached while off screen, so a hidden or paused cover costs little to draw.
+    /// (RealityKit keeps ticking while its view exists; hiding the view stops it for good, so it stays visible.)
+    @State private var away = false
 
     private var running: Bool { playing && !scrubbing && scenePhase == .active }
+    /// A plain cover (no lesson clock, no controls) only needs its scene while it plays. The lesson
+    /// stage keeps drawing while paused so it can be scrubbed and turned.
+    private var wantsScene: Bool { onScreen && (running || clock != nil || onToggle != nil) }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -30,8 +39,15 @@ struct CoachModelPlayer: View {
                 if showsRing, let clock, studio.duration > 0 {
                     CoachTouchRing(clock: clock, playing: running, project: { studio.view.project($0) })
                 }
-                if studio.duration == 0 { ProgressView().accessibilityLabel("Loading demonstration") }
+                if studio.duration == 0 || away {
+                    if let poster {
+                        CoachPoster(still: poster).allowsHitTesting(false).transition(.opacity)
+                    } else {
+                        ProgressView().accessibilityLabel("Loading demonstration")
+                    }
+                }
             }
+            .animation(.easeOut(duration: 0.3), value: studio.duration == 0 || away)
             if let onToggle {
                 HStack(spacing: 12) {
                     Button(action: onToggle) {
@@ -53,11 +69,29 @@ struct CoachModelPlayer: View {
                 clock?.sheet = sheet
                 synchronize()
                 clock?.objectWillChange.send()
+                if !wantsScene { studio.suspend(); away = true }
             } catch {
                 if !Task.isCancelled { onFailure() }
             }
         }
-        .onAppear { studio.onTap = onToggle }
+        .task(id: wantsScene) {
+            if wantsScene {
+                guard away else { return }
+                // Wait for the tab or sheet to finish arriving; the still covers the scene meanwhile.
+                try? await Task.sleep(for: .milliseconds(400))
+                guard !Task.isCancelled else { return }
+                studio.resume()
+                away = false
+                synchronize()
+            } else if studio.duration > 0 {
+                studio.suspend()
+                away = true
+            }
+        }
+        .onAppear {
+            onScreen = true
+            studio.onTap = onToggle
+        }
         .onChange(of: onToggle != nil) { _, _ in studio.onTap = onToggle }
         .onChange(of: clock.map(ObjectIdentifier.init)) { _, _ in
             studio.seek(0)
@@ -77,6 +111,7 @@ struct CoachModelPlayer: View {
             }
         }
         .onDisappear {
+            onScreen = false
             studio.update(playing: false, slow: slow)
             studio.onTap = nil
         }
@@ -128,6 +163,9 @@ private final class CoachModelStudio: NSObject, ObservableObject {
     private let camera = PerspectiveCamera()
     var onTap: (() -> Void)?
     private var playback: AnimationPlaybackController?
+    private var model: Entity?
+    private var clip: AnimationResource?
+    private var suspendedAt: TimeInterval?
     private var focus = SIMD3<Float>(0, 0.82, 0.17)
     private var yaw: Float = 0
     private var pitch: Float = 0.09
@@ -165,8 +203,31 @@ private final class CoachModelStudio: NSObject, ObservableObject {
             throw CocoaError(.fileReadCorruptFile)
         }
         anchor.addChild(model)
-        playback = model.playAnimation(animation.repeat(), transitionDuration: 0, startsPaused: true)
+        let clip = animation.repeat()
+        self.model = model
+        self.clip = clip
+        playback = model.playAnimation(clip, transitionDuration: 0, startsPaused: true)
         duration = animation.definition.duration
+    }
+
+    /// Takes everything out of the scene so RealityKit has almost nothing to animate or draw.
+    func suspend() {
+        guard suspendedAt == nil else { return }
+        suspendedAt = time
+        playback?.pause()
+        view.scene.removeAnchor(anchor)
+    }
+
+    /// Puts the scene back and picks the animation up where it stopped (paused until synchronised).
+    func resume() {
+        guard let at = suspendedAt else { return }
+        suspendedAt = nil
+        view.scene.addAnchor(anchor)
+        if let model, let clip {
+            playback?.stop()
+            playback = model.playAnimation(clip, transitionDuration: 0, startsPaused: true)
+            seek(at)
+        }
     }
 
     func resetFraming(move: CoachMove, side: Bool) {

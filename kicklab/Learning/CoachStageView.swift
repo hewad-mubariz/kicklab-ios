@@ -11,6 +11,9 @@ struct CoachStageView: View {
     var showsRing = false
     var onToggle: (() -> Void)?
     @State private var failed: CoachDemoMedia.Playback?
+    /// A cover without a clock shows its still until it first plays. After that the live model stays
+    /// mounted and only pauses, so leaving the tab or scrolling past it never reloads the 3D scene.
+    @State private var liveModel = false
 
     var body: some View {
         let media = CoachDemoMedia.available(for: move).flatMap { failed == $0.playback ? nil : $0 }
@@ -18,12 +21,12 @@ struct CoachStageView: View {
             if let media {
                 switch media.playback {
                 case .model(let url):
-                    if (thumbnail || (!playing && clock == nil)), let poster = media.posterURL,
-                       let still = UIImage(contentsOfFile: poster.path) {
+                    let still = media.posterURL.flatMap(CoachPosterCache.image(at:))
+                    if let still, thumbnail || (clock == nil && !liveModel) {
                         CoachPoster(still: still)
                     } else {
                         CoachModelPlayer(move: media.move, url: url, sheet: media.studioBeats, playing: playing,
-                                         slow: slow, side: side, clock: clock, showsRing: showsRing,
+                                         slow: slow, side: side, clock: clock, showsRing: showsRing, poster: still,
                                          onToggle: onToggle) { failed = media.playback }
                             .id(url)
                     }
@@ -45,6 +48,12 @@ struct CoachStageView: View {
         .accessibilityElement(children: onToggle == nil ? .ignore : .contain)
         .accessibilityLabel("Coach demonstration")
         .accessibilityIdentifier("learn-coach-\(move.rawValue)")
+        .task(id: playing) {
+            // Build the 3D scene once the tab or sheet has finished arriving, not during its animation.
+            guard playing, !thumbnail, clock == nil, !liveModel else { return }
+            try? await Task.sleep(for: .milliseconds(450))
+            if !Task.isCancelled { liveModel = true }
+        }
     }
 
     private func clip(_ media: CoachDemoMedia, front: URL, sideURL: URL) -> some View {
@@ -93,7 +102,21 @@ extension CoachDemoMedia {
     }
 }
 
-private struct CoachPoster: View {
+/// Decoded coach stills, so lesson cards and covers don't read and decode a JPEG on every redraw.
+@MainActor
+enum CoachPosterCache {
+    private static var images: [URL: UIImage] = [:]
+
+    static func image(at url: URL) -> UIImage? {
+        if let image = images[url] { return image }
+        guard let file = UIImage(contentsOfFile: url.path) else { return nil }
+        let image = file.preparingForDisplay() ?? file
+        images[url] = image
+        return image
+    }
+}
+
+struct CoachPoster: View {
     let still: UIImage
 
     var body: some View {

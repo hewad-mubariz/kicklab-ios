@@ -30,8 +30,7 @@ struct CoachDemoMedia: Equatable {
     static func available(for move: CoachMove) -> Self? {
         if let media = packaged[move] ?? move.fallback.flatMap({ packaged[$0] }) { return media }
         #if DEBUG
-        guard let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first else { return nil }
-        return resolve(for: move, in: support.appendingPathComponent("LearnPreview", isDirectory: true))
+        return DebugPreviewLibrary.media(for: move)
         #else
         return nil
         #endif
@@ -68,6 +67,35 @@ struct CoachDemoMedia: Equatable {
         return nil
     }
 }
+
+#if DEBUG
+/// Development clips copied into Application Support/LearnPreview. Lookups are kept until the folder
+/// changes, so drawing Learn never reads the disk (it cost about 50 ms each time the tab appeared).
+private enum DebugPreviewLibrary {
+    private static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+        .first?.appendingPathComponent("LearnPreview", isDirectory: true)
+    private static var stamp: Date?
+    private static var checked = Date.distantPast
+    private static var found: [CoachMove: CoachDemoMedia?] = [:]
+
+    static func media(for move: CoachMove) -> CoachDemoMedia? {
+        guard let folder else { return nil }
+        // Look at the folder at most once a second; a copied clip shows up on the next check.
+        if Date().timeIntervalSince(checked) > 1 {
+            checked = Date()
+            let modified = (try? folder.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+            if modified != stamp {
+                stamp = modified
+                found = [:]
+            }
+        }
+        if let cached = found[move] { return cached }
+        let media = CoachDemoMedia.resolve(for: move, in: folder)
+        found[move] = media
+        return media
+    }
+}
+#endif
 
 /// Contact frames are zero-based. Ring centres use the lesson player's 600 × 800 canvas.
 private struct StudioClipTiming: Decodable {

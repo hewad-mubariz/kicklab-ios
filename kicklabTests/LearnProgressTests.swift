@@ -282,6 +282,15 @@ final class LearnProgressTests: XCTestCase {
     #endif
 
     @MainActor
+    func testIntroOpensByItselfOnlyOnce() {
+        XCTAssertTrue(progress().offersIntro)
+        progress().markIntroOffered()
+        XCTAssertFalse(progress().offersIntro)
+        // Skipping leaves the level open to choose from the chip.
+        XCTAssertTrue(progress().needsLevelChoice)
+    }
+
+    @MainActor
     func testFirstLearnVisitNeedsAnExplicitLevelAndKeepsExistingProgress() {
         XCTAssertTrue(progress().needsLevelChoice)
         defaults.set("starter", forKey: LearnProgress.levelKey)

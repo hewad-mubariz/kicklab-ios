@@ -114,7 +114,14 @@ struct LearnHubView: View {
                     return
                 }
                 #endif
-                if progress.needsLevelChoice, opened == nil { onboarding = true }
+                // The intro opens by itself on the first visit only, once the tab has slid in.
+                guard progress.offersIntro, opened == nil else { return }
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(350))
+                    guard visible, opened == nil, !onboarding, progress.offersIntro else { return }
+                    progress.markIntroOffered()
+                    onboarding = true
+                }
             }
             .onDisappear { visible = false }
         }
