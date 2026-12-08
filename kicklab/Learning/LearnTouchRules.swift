@@ -25,11 +25,14 @@ enum LearnTryMiss: String, Equatable {
 
 /// What a lesson asks of each touch, checked live from the camera. Whenever the camera can't
 /// tell (no foot read, no body in view) the touch gets the benefit of the doubt.
+///
+/// Feet are only ever compared, never named: the camera reliably sees "the same foot as before"
+/// but can mix up which one is left and which is right.
 struct LearnTouchRules: Equatable {
     enum Feet: Equatable {
         case any
-        /// Every touch with this foot; the other foot's touches don't count.
-        case only(TouchFoot)
+        /// Each try starts on the other foot from the try before.
+        case switchEachTry
         /// Each touch with the other foot from the one before.
         case alternate
     }
@@ -47,12 +50,11 @@ struct LearnTouchRules: Equatable {
     var ceiling: Ceiling?
     var endsWithCatch = false
 
-    /// The lesson's rules. `foot` is the side picked before the try, for the one-foot drills.
-    static func lesson(_ id: String, foot: BodySide?) -> Self {
+    static func lesson(_ id: String) -> Self {
         var rules = Self()
         switch id {
         case "other-foot-catch", "other-foot-rhythm":
-            if let foot { rules.feet = .only(foot == .left ? .left : .right) }
+            rules.feet = .switchEachTry
         case "alternate-catch":
             rules.feet = .alternate
         default:
@@ -70,29 +72,26 @@ struct LearnTouchRules: Equatable {
 
     enum FootVerdict: Equatable {
         case counts
-        /// The touch doesn't count; the player is asked for the other foot.
-        case wrongFoot(expected: TouchFoot)
+        /// The touch doesn't count: this try should start on the other foot.
+        case useOtherFoot
         /// The try ends: the same foot touched twice in an alternating drill.
         case sameFootTwice
     }
 
-    /// `previous` is the foot of the touch before in this try, nil for the first touch or when unknown.
-    func judge(_ foot: TouchFoot?, previous: TouchFoot?) -> FootVerdict {
+    /// `previous` is the foot of the last touch that counted in this try (nil before the first);
+    /// `previousTry` is the foot the try before started on. Unknown feet always count.
+    func judge(_ foot: TouchFoot?, previous: TouchFoot?, previousTry: TouchFoot?, firstInTry: Bool) -> FootVerdict {
+        guard let foot else { return .counts }
         switch feet {
         case .any:
             return .counts
-        case .only(let expected):
-            guard let foot, foot != expected else { return .counts }
-            return .wrongFoot(expected: expected)
+        case .switchEachTry:
+            guard firstInTry, let previousTry, foot == previousTry else { return .counts }
+            return .useOtherFoot
         case .alternate:
-            guard let foot, let previous, foot == previous else { return .counts }
+            guard let previous, foot == previous else { return .counts }
             return .sameFootTwice
         }
-    }
-
-    /// The spoken nudge after a touch with the wrong foot.
-    static func wrongFootLine(_ expected: TouchFoot) -> String {
-        expected == .left ? "That was your right foot. Use your left." : "That was your left foot. Use your right."
     }
 }
 

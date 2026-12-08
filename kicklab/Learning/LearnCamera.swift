@@ -366,8 +366,6 @@ private func ghostButton(_ title: String, identifier: String, action: @escaping 
 /// touches while the player resets don't count, and the next try starts once the ball is still.
 struct LearnTryView: View {
     let lesson: LearnLesson
-    /// The foot picked before the try, for the one-foot drills.
-    var foot: BodySide? = nil
     let onEasier: (() -> Void)?
     /// `nil` when the player left without finishing a try.
     let onFinish: (LearnTryResult?) -> Void
@@ -401,9 +399,13 @@ struct LearnTryView: View {
     @State private var rejected = 0
     /// The foot of the last touch that counted in this try.
     @State private var lastFoot: TouchFoot?
+    /// The foot this try started on, and the one the try before started on. Only ever compared:
+    /// the camera sees "the same foot" reliably but can mix up which is left.
+    @State private var tryFoot: TouchFoot?
+    @State private var previousTryFoot: TouchFoot?
     /// When the last touch that counted in this try landed; a low drill checks the flight after it.
     @State private var lastCounted: Date?
-    /// "Use your left foot" while the wrong foot keeps touching.
+    /// "Other foot" while a try that should switch feet starts on the same one.
     @State private var nudge: String?
     /// Updated with every detector frame, so it lives outside view state and doesn't redraw the screen.
     @State private var tracking = TryTracking()
@@ -423,7 +425,7 @@ struct LearnTryView: View {
     static let settleGap: TimeInterval = 1.0
     private var goal: Int { max(1, lesson.touchesPerTry ?? 1) }
     private var current: Int { max(0, counter.touches - tryStart - rejected) }
-    private var rules: LearnTouchRules { .lesson(lesson.id, foot: foot) }
+    private var rules: LearnTouchRules { .lesson(lesson.id) }
     private var catches: Bool { rules.endsWithCatch }
     private var counting: Bool { counter.state == .counting }
 
@@ -648,7 +650,9 @@ struct LearnTryView: View {
                                      touches == 1 ? goal : touches, goal)))
                     .font(.system(size: 18, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
                     .multilineTextAlignment(.center)
-                Text(number >= 3 ? learnText("That's three tries.") : learnText("Try %d starts when the ball is still in your hands.", number + 1))
+                Text(number >= 3 ? learnText("That's three tries.")
+                     : (rules.feet == .switchEachTry ? learnText("Next: try %d with your other foot.", number + 1)
+                        : learnText("Try %d starts when the ball is still in your hands.", number + 1)))
                     .font(.subheadline).foregroundStyle(.white.opacity(0.65)).multilineTextAlignment(.center)
                     .padding(.top, 8)
             }
@@ -731,14 +735,16 @@ struct LearnTryView: View {
     private func arm() {
         tryStart = counter.touches
         rejected = 0
+        if let tryFoot { previousTryFoot = tryFoot }
+        tryFoot = nil
         lastFoot = nil
         lastCounted = nil
         nudge = nil
         endedAt = nil
         switch tries.count {
         case 0: coach.say("Try one. %@", lesson.cue)
-        case 1: coach.say("Try two.")
-        default: coach.say("Last try.")
+        case 1: coach.say(rules.feet == .switchEachTry ? "Try two. Other foot." : "Try two.")
+        default: coach.say(rules.feet == .switchEachTry ? "Last try. Other foot." : "Last try.")
         }
     }
 
@@ -764,17 +770,19 @@ struct LearnTryView: View {
             return
         }
         guard endedAt == nil else { return }
-        let verdict = rules.judge(touch.foot, previous: lastFoot)
-        counter.log.event("judge foot=\(touch.foot?.rawValue ?? "?") verdict=\(verdict)")
+        let first = lastCounted == nil
+        let verdict = rules.judge(touch.foot, previous: lastFoot, previousTry: previousTryFoot, firstInTry: first)
+        counter.log.event("judge foot=\(touch.foot?.rawValue ?? "?") lastTry=\(previousTryFoot?.rawValue ?? "?") verdict=\(verdict)")
         switch verdict {
         case .counts:
+            if first { tryFoot = touch.foot }
             lastFoot = touch.foot
             lastCounted = touch.at
             if nudge != nil { withAnimation { nudge = nil } }
-        case .wrongFoot(let expected):
+        case .useOtherFoot:
             rejected += 1
-            withAnimation(.bouncy) { nudge = expected == .left ? "Use your left foot" : "Use your right foot" }
-            coach.say(LearnTouchRules.wrongFootLine(expected))
+            withAnimation(.bouncy) { nudge = "Other foot" }
+            coach.say("Now use your other foot.")
         case .sameFootTwice:
             rejected += 1
             end(current, miss: .sameFoot)

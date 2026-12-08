@@ -4873,6 +4873,35 @@
         }
       }
     },
+    "Last try. Other foot.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Versuch. Anderer Fuß."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Último intento. Otro pie."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dernier essai. Autre pied."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Última tentativa. Outro pé."
+          }
+        }
+      }
+    },
     "Lean back so the ball stays close.": {
       "extractionState": "manual",
       "localizations": {
@@ -5917,6 +5946,35 @@
         }
       }
     },
+    "Next: try %d with your other foot.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Als Nächstes: Versuch %d mit dem anderen Fuß."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora: intento %d con el otro pie."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ensuite : essai %d avec l'autre pied."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Próximo: tentativa %d com o outro pé."
+          }
+        }
+      }
+    },
     "Nice.": {
       "extractionState": "manual",
       "localizations": {
@@ -6203,6 +6261,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ainda não. É normal."
+          }
+        }
+      }
+    },
+    "Now use your other foot.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Jetzt mit dem anderen Fuß."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ahora usa el otro pie."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maintenant, utilise l'autre pied."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agora use o outro pé."
           }
         }
       }
@@ -7247,6 +7334,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Libera depois da lição %d"
+          }
+        }
+      }
+    },
+    "Other foot": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anderer Fuß"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Otro pie"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Autre pied"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Outro pé"
           }
         }
       }
@@ -9252,64 +9368,6 @@
         }
       }
     },
-    "That was your left foot. Use your right.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das war dein linker Fuß. Nimm den rechten."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ese fue tu pie izquierdo. Usa el derecho."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "C'était ton pied gauche. Utilise le droit."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esse foi o seu pé esquerdo. Use o direito."
-          }
-        }
-      }
-    },
-    "That was your right foot. Use your left.": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Das war dein rechter Fuß. Nimm den linken."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ese fue tu pie derecho. Usa el izquierdo."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "C'était ton pied droit. Utilise le gauche."
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Esse foi o seu pé direito. Use o esquerdo."
-          }
-        }
-      }
-    },
     "That went too high.": {
       "extractionState": "manual",
       "localizations": {
@@ -10760,6 +10818,35 @@
         }
       }
     },
+    "Try two. Other foot.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versuch zwei. Anderer Fuß."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intento dos. Otro pie."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Essai deux. Autre pied."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tentativa dois. Outro pé."
+          }
+        }
+      }
+    },
     "Try your next pair. Give yourself time between attempts.": {
       "extractionState": "manual",
       "localizations": {
@@ -11108,35 +11195,6 @@
         }
       }
     },
-    "Use your left foot": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nimm den linken Fuß"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usa el pie izquierdo"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Utilise le pied gauche"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use o pé esquerdo"
-          }
-        }
-      }
-    },
     "Use your legs, not your neck.": {
       "extractionState": "manual",
       "localizations": {
@@ -11162,35 +11220,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use as pernas e mantenha o pescoço firme."
-          }
-        }
-      }
-    },
-    "Use your right foot": {
-      "extractionState": "manual",
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nimm den rechten Fuß"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Usa el pie derecho"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Utilise le pied droit"
-          }
-        },
-        "pt-BR": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Use o pé direito"
           }
         }
       }

@@ -137,7 +137,7 @@ struct LearnLessonView: View {
 
     private var cameraTry: some View {
         let onEasier: (() -> Void)? = easierLesson == nil ? nil : { easier() }
-        return LearnTryView(lesson: coachedLesson, foot: practiceFoot, onEasier: onEasier, onFinish: { result in
+        return LearnTryView(lesson: coachedLesson, onEasier: onEasier, onFinish: { result in
             trying = false
             if let result { finish(result) }
         }, onNoCamera: {

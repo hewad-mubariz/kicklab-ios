@@ -5,38 +5,42 @@ import XCTest
 @MainActor
 final class LearnTouchRulesTests: XCTestCase {
     func testLessonsAskForTheirFootHeightAndCatch() {
-        let other = LearnTouchRules.lesson("other-foot-catch", foot: .right)
-        XCTAssertEqual(other.feet, .only(.right))
+        let other = LearnTouchRules.lesson("other-foot-catch")
+        XCTAssertEqual(other.feet, .switchEachTry)
         XCTAssertTrue(other.endsWithCatch)
-        XCTAssertEqual(LearnTouchRules.lesson("other-foot-catch", foot: nil).feet, .any)
-        XCTAssertEqual(LearnTouchRules.lesson("other-foot-rhythm", foot: .left).feet, .only(.left))
-        XCTAssertFalse(LearnTouchRules.lesson("other-foot-rhythm", foot: .left).endsWithCatch)
-        XCTAssertEqual(LearnTouchRules.lesson("alternate-catch", foot: nil).feet, .alternate)
-        XCTAssertEqual(LearnTouchRules.lesson("low-touches", foot: nil).ceiling, .waist)
-        XCTAssertEqual(LearnTouchRules.lesson("keep-close", foot: nil).ceiling, .chest)
+        XCTAssertEqual(LearnTouchRules.lesson("other-foot-rhythm").feet, .switchEachTry)
+        XCTAssertFalse(LearnTouchRules.lesson("other-foot-rhythm").endsWithCatch)
+        XCTAssertEqual(LearnTouchRules.lesson("alternate-catch").feet, .alternate)
+        XCTAssertEqual(LearnTouchRules.lesson("low-touches").ceiling, .waist)
+        XCTAssertEqual(LearnTouchRules.lesson("keep-close").ceiling, .chest)
         for id in ["touch-catch", "find-laces", "thigh-catch", "two-touch"] {
-            XCTAssertTrue(LearnTouchRules.lesson(id, foot: nil).endsWithCatch, id)
+            XCTAssertTrue(LearnTouchRules.lesson(id).endsWithCatch, id)
         }
-        let plain = LearnTouchRules.lesson("steady-five", foot: nil)
+        let plain = LearnTouchRules.lesson("steady-five")
         XCTAssertEqual(plain.feet, .any)
         XCTAssertNil(plain.ceiling)
         XCTAssertFalse(plain.endsWithCatch)
     }
 
-    func testOneFootDrillOnlyCountsThatFootAndTrustsUnknownTouches() {
-        let rules = LearnTouchRules.lesson("other-foot-catch", foot: .left)
-        XCTAssertEqual(rules.judge(.left, previous: nil), .counts)
-        XCTAssertEqual(rules.judge(.right, previous: nil), .wrongFoot(expected: .left))
-        XCTAssertEqual(rules.judge(nil, previous: .left), .counts)
+    /// Feet are only compared, so a camera that swaps left and right still judges correctly.
+    func testBothFeetDrillWantsEachTryOnTheOtherFoot() {
+        let rules = LearnTouchRules.lesson("other-foot-catch")
+        // The first try can use either foot.
+        XCTAssertEqual(rules.judge(.left, previous: nil, previousTry: nil, firstInTry: true), .counts)
+        XCTAssertEqual(rules.judge(.right, previous: nil, previousTry: .left, firstInTry: true), .counts)
+        XCTAssertEqual(rules.judge(.left, previous: nil, previousTry: .left, firstInTry: true), .useOtherFoot)
+        // Only the start of a try is checked, and unknown feet count.
+        XCTAssertEqual(rules.judge(.left, previous: .right, previousTry: .left, firstInTry: false), .counts)
+        XCTAssertEqual(rules.judge(nil, previous: nil, previousTry: .left, firstInTry: true), .counts)
     }
 
     func testAlternatingDrillEndsOnTheSameFootTwice() {
-        let rules = LearnTouchRules.lesson("alternate-catch", foot: nil)
-        XCTAssertEqual(rules.judge(.left, previous: nil), .counts)
-        XCTAssertEqual(rules.judge(.right, previous: .left), .counts)
-        XCTAssertEqual(rules.judge(.left, previous: .left), .sameFootTwice)
-        XCTAssertEqual(rules.judge(nil, previous: .left), .counts)
-        XCTAssertEqual(rules.judge(.right, previous: nil), .counts)
+        let rules = LearnTouchRules.lesson("alternate-catch")
+        XCTAssertEqual(rules.judge(.left, previous: nil, previousTry: nil, firstInTry: true), .counts)
+        XCTAssertEqual(rules.judge(.right, previous: .left, previousTry: nil, firstInTry: false), .counts)
+        XCTAssertEqual(rules.judge(.left, previous: .left, previousTry: nil, firstInTry: false), .sameFootTwice)
+        XCTAssertEqual(rules.judge(nil, previous: .left, previousTry: nil, firstInTry: false), .counts)
+        XCTAssertEqual(LearnTouchRules.lesson("steady-five").judge(.left, previous: .left, previousTry: .left, firstInTry: true), .counts)
     }
 
     func testBodyLinesFollowTheStandingPlayer() {
