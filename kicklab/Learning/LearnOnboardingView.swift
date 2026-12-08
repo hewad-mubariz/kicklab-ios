@@ -65,18 +65,24 @@ extension LearnProgress {
     }
 }
 
-/// The coach on a dark stage that fades into the page below it.
+/// The coach on a dark stage that fades into the page below it. The same 3D view stays up while
+/// the move changes; the coach dips and pops back as the next move loads.
 private struct LearnShowcaseStage: View {
     let move: CoachMove
     let playing: Bool
     let height: CGFloat
     let top: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack(alignment: .top) {
             CoachStageView(move: move, playing: playing)
-                .id(move)
-                .transition(.opacity)
+                .keyframeAnimator(initialValue: CGFloat(0), trigger: move) { content, dip in
+                    content.offset(y: reduceMotion ? 0 : dip)
+                } keyframes: { _ in
+                    CubicKeyframe(14, duration: 0.12)
+                    SpringKeyframe(0, duration: 0.5, spring: .bouncy(duration: 0.5, extraBounce: 0.22))
+                }
                 .padding(.top, top + 30)
             LinearGradient(colors: [.black.opacity(0.5), .clear], startPoint: .top, endPoint: .bottom)
                 .frame(height: top + 80).allowsHitTesting(false)
@@ -89,7 +95,98 @@ private struct LearnShowcaseStage: View {
                 .frame(height: 120).allowsHitTesting(false)
         }
         .clipped()
-        .animation(.smooth(duration: 0.35), value: move)
+    }
+}
+
+/// The ball that drops onto the first step of the welcome journey, hops along every step to the
+/// last one, then bounces home to the first. Steps are evenly spaced across `width`.
+private struct JourneyBall: View {
+    let steps: Int
+    let width: CGFloat
+    let play: Bool
+    @State private var image: CGImage?
+
+    private struct Hop {
+        /// Which step the ball is over, as a fraction of steps (0 is the first).
+        var step: CGFloat = 0
+        /// Height above the top of the cards, in points (negative is up).
+        var lift: CGFloat = -8
+        var squash: CGFloat = 1
+        var spin: Double = 0
+        var opacity: Double = 1
+    }
+
+    var body: some View {
+        let last = CGFloat(max(0, steps - 1))
+        let slot = width / CGFloat(max(1, steps))
+        ball
+            .keyframeAnimator(initialValue: Hop(), trigger: play) { content, hop in
+                content
+                    .rotationEffect(.degrees(hop.spin))
+                    .scaleEffect(x: 2 - hop.squash, y: hop.squash, anchor: .bottom)
+                    .opacity(play ? hop.opacity : 0)
+                    .position(x: (hop.step + 0.5) * slot, y: hop.lift)
+            } keyframes: { _ in
+                let hopTime = 0.34
+                // Three hops reach the last of four steps; with fewer steps the ball hops on the spot.
+                KeyframeTrack(\.step) {
+                    LinearKeyframe(0, duration: 1.05)
+                    LinearKeyframe(min(1, last), duration: hopTime)
+                    LinearKeyframe(min(2, last), duration: hopTime)
+                    LinearKeyframe(min(3, last), duration: hopTime)
+                    LinearKeyframe(last, duration: 0.25)
+                    LinearKeyframe(0, duration: 0.6)
+                }
+                KeyframeTrack(\.lift) {
+                    MoveKeyframe(-96)
+                    LinearKeyframe(-96, duration: 0.45)
+                    CubicKeyframe(-8, duration: 0.32)
+                    CubicKeyframe(-24, duration: 0.14)
+                    CubicKeyframe(-8, duration: 0.14)
+                    CubicKeyframe(-40, duration: hopTime / 2)
+                    CubicKeyframe(-8, duration: hopTime / 2)
+                    CubicKeyframe(-40, duration: hopTime / 2)
+                    CubicKeyframe(-8, duration: hopTime / 2)
+                    CubicKeyframe(-40, duration: hopTime / 2)
+                    CubicKeyframe(-8, duration: hopTime / 2)
+                    LinearKeyframe(-8, duration: 0.25)
+                    CubicKeyframe(-74, duration: 0.3)
+                    CubicKeyframe(-8, duration: 0.3)
+                    CubicKeyframe(-17, duration: 0.12)
+                    CubicKeyframe(-8, duration: 0.12)
+                }
+                KeyframeTrack(\.squash) {
+                    LinearKeyframe(1, duration: 0.77)
+                    LinearKeyframe(0.7, duration: 0.04)
+                    SpringKeyframe(1, duration: 0.24, spring: .bouncy)
+                    LinearKeyframe(1, duration: 3 * hopTime + 0.81)
+                    LinearKeyframe(0.72, duration: 0.04)
+                    SpringKeyframe(1, duration: 0.26, spring: .bouncy)
+                }
+                KeyframeTrack(\.spin) {
+                    MoveKeyframe(-40)
+                    LinearKeyframe(-40, duration: 0.45)
+                    LinearKeyframe(680, duration: 2.6)
+                    SpringKeyframe(720, duration: 0.4)
+                }
+                KeyframeTrack(\.opacity) {
+                    MoveKeyframe(0)
+                    LinearKeyframe(0, duration: 0.45)
+                    LinearKeyframe(1, duration: 0.12)
+                }
+            }
+            .frame(width: width, height: 1, alignment: .topLeading)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+            .task { image = await HomeBallArt.loadClassic().first }
+    }
+
+    @ViewBuilder private var ball: some View {
+        if let image {
+            Image(decorative: image, scale: 1).resizable().frame(width: 18, height: 18)
+        } else {
+            Circle().fill(.white).frame(width: 18, height: 18)
+        }
     }
 }
 
@@ -125,40 +222,73 @@ private func learnMono(_ text: String, size: CGFloat = 11) -> Text {
     Text(text.uppercased()).font(.system(size: size, weight: .heavy, design: .monospaced)).tracking(1.4)
 }
 
-/// First open of Learn: the coach shows where Learn goes, one question picks the level while
-/// he acts out each answer, then only that level's lessons appear.
+/// First open of Learn, shown in place of the tab: the coach shows where Learn goes, one question
+/// picks the level while he acts out each answer, then only that level's lessons appear.
+/// The coach stays on stage the whole way; each page arrives with a short, playful choreography.
 struct LearnOnboardingView: View {
     /// The level to save, and whether to open its first lesson straight away.
     let onFinish: (LearnLevel, Bool) -> Void
     let onSkip: () -> Void
     @ObservedObject private var progress = LearnProgress.shared
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    private enum Page { case welcome, level, path }
+    private enum Page: Int { case welcome, level, path }
     @State private var page: Page = .welcome
+    /// Which way the newest page came from, so it slides in from that side.
+    @State private var forward = true
     @State private var choice: LearnLevel = .starter
+    @State private var picks = 0
     /// What the 30-second test measured, saved as is even when that level has no lessons yet.
     @State private var measured: LearnLevel?
     @State private var testing = false
+    /// Pages whose arrival has played. Coming back to a page, or to the tab, shows it as it was.
+    @State private var arrived: Set<Page> = []
+    @State private var journeyWidth: CGFloat = 340
 
     private var levels: [LearnLevel] { progress.availableLevels }
     private var muted: Color { TrainingHomeStyle.muted(.dark) }
 
+    private var stageMove: CoachMove {
+        switch page {
+        case .welcome: progress.showcaseMove(for: levels.last ?? .skilled)
+        case .level: progress.showcaseMove(for: choice)
+        case .path: progress.lessons(in: choice).first.map(progress.previewMove(for:)) ?? progress.showcaseMove(for: choice)
+        }
+    }
+
+    private var pageTransition: AnyTransition {
+        guard !reduceMotion else { return .opacity }
+        return .asymmetric(insertion: .offset(x: forward ? 56 : -56).combined(with: .opacity),
+                           removal: .opacity.combined(with: .scale(scale: 0.96)))
+    }
+
     var body: some View {
         GeometryReader { proxy in
             let top = proxy.safeAreaInsets.top
-            ZStack {
-                switch page {
-                case .welcome: welcome(proxy, top: top).transition(.opacity)
-                case .level: levelPage(proxy, top: top).transition(.opacity)
-                case .path: pathPage(proxy, top: top).transition(.opacity)
+            VStack(spacing: 0) {
+                LearnShowcaseStage(move: stageMove, playing: !reduceMotion && !testing,
+                                   height: proxy.size.height * 0.4 + top, top: top)
+                    .overlay(alignment: .topLeading) {
+                        cornerButton.padding(.leading, 16).padding(.top, top + 6)
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        if page == .level { levelCaption.transition(.opacity.combined(with: .offset(y: 10))) }
+                    }
+                ZStack {
+                    switch page {
+                    case .welcome: welcome.transition(pageTransition)
+                    case .level: levelPage.transition(pageTransition)
+                    case .path: pathPage.transition(pageTransition)
+                    }
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
             .ignoresSafeArea(edges: .top)
         }
         .background(TrainingHomeStyle.background(.dark).ignoresSafeArea())
         .foregroundStyle(.white)
-        .preferredColorScheme(.dark)
-        .animation(.smooth(duration: 0.35), value: page)
+        .environment(\.colorScheme, .dark)
+        .sensoryFeedback(.impact(weight: .light), trigger: page)
+        .sensoryFeedback(.selection, trigger: picks)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("learn-placement")
         .fullScreenCover(isPresented: $testing) {
@@ -166,48 +296,61 @@ struct LearnOnboardingView: View {
                 testing = false
                 measured = level
                 choice = progress.visibleLevel(for: level)
-                page = .path
+                go(.path)
             } onCancel: {
                 testing = false
             }
         }
     }
 
-    // MARK: Welcome
+    private func go(_ next: Page) {
+        forward = next.rawValue > page.rawValue
+        withAnimation(reduceMotion ? .easeInOut(duration: 0.25) : .spring(response: 0.48, dampingFraction: 0.8)) { page = next }
+    }
 
-    private func welcome(_ proxy: GeometryProxy, top: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            LearnShowcaseStage(move: progress.showcaseMove(for: levels.last ?? .skilled), playing: !reduceMotion && !testing,
-                               height: proxy.size.height * 0.5 + top, top: top)
-                .overlay(alignment: .topLeading) {
-                    learnRoundBack(label: learnText("Not now"), identifier: "learn-onboarding-close", icon: "xmark", action: onSkip)
-                        .padding(.leading, 16).padding(.top, top + 6)
-                }
-            VStack(alignment: .leading, spacing: 16) {
-                journey
-                Text(learnText("First touch to\nAround the World."))
-                    .font(TrainingHomeStyle.display(46, relativeTo: .largeTitle))
-                    .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityAddTraits(.isHeader)
-                Text(learnText("Your coach shows every move. You try it, and the camera counts your touches."))
-                    .font(.system(size: 16)).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
-                Spacer(minLength: 0)
-                learnPrimaryButton(learnText("Let's start"), trailingArrow: true, identifier: "learn-onboarding-start") { page = .level }
-            }
-            .padding(.horizontal, 24).padding(.top, 4).padding(.bottom, 12)
-            .frame(maxWidth: 560).frame(maxWidth: .infinity)
+    private func arrive(_ shown: Page) {
+        guard !arrived.contains(shown) else { return }
+        arrived.insert(shown)
+    }
+
+    @ViewBuilder private var cornerButton: some View {
+        if page == .welcome {
+            learnRoundBack(label: learnText("Not now"), identifier: "learn-onboarding-close", icon: "xmark", action: onSkip)
+                .transition(.scale.combined(with: .opacity))
+        } else {
+            learnRoundBack(identifier: "learn-onboarding-back") { go(page == .path ? .level : .welcome) }
+                .transition(.scale.combined(with: .opacity))
         }
     }
 
-    private var journey: some View {
-        HStack(alignment: .top, spacing: 0) {
-            ForEach(Array(levels.prefix(4).enumerated()), id: \.element) { index, level in
-                if index > 0 {
-                    Spacer(minLength: 2)
-                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(muted)
-                        .padding(.top, 38)
-                    Spacer(minLength: 2)
-                }
+    // MARK: Welcome
+
+    private var welcome: some View {
+        let shown = arrived.contains(.welcome)
+        return VStack(alignment: .leading, spacing: 16) {
+            journey(shown: shown)
+            Text(learnText("First touch to\nAround the World."))
+                .font(TrainingHomeStyle.display(46, relativeTo: .largeTitle))
+                .minimumScaleFactor(0.75)
+                .fixedSize(horizontal: false, vertical: true)
+                .accessibilityAddTraits(.isHeader)
+                .sessionEntrance(shown, order: 6)
+            Text(learnText("Your coach shows every move. You try it, and the camera counts your touches."))
+                .font(.system(size: 16)).foregroundStyle(muted).fixedSize(horizontal: false, vertical: true)
+                .sessionEntrance(shown, order: 8)
+            Spacer(minLength: 0)
+            learnPrimaryButton(learnText("Let's start"), trailingArrow: true, identifier: "learn-onboarding-start") { go(.level) }
+                .sessionEntrance(shown, order: 11, offset: 26, scale: 0.9)
+        }
+        .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 12)
+        .frame(maxWidth: 560).frame(maxWidth: .infinity)
+        .onAppear { arrive(.welcome) }
+    }
+
+    private func journey(shown: Bool) -> some View {
+        let steps = Array(levels.prefix(4))
+        return HStack(alignment: .top, spacing: 0) {
+            ForEach(Array(steps.enumerated()), id: \.element) { index, level in
                 VStack(spacing: 6) {
                     CoachStageView(move: progress.showcaseMove(for: level), playing: false, thumbnail: true)
                         .frame(width: 66, height: 84).clipShape(.rect(cornerRadius: 12))
@@ -217,43 +360,62 @@ struct LearnOnboardingView: View {
                         .foregroundStyle(index == 0 ? .white : muted)
                         .multilineTextAlignment(.center).lineLimit(2, reservesSpace: true)
                 }
-                .frame(width: 70)
+                .frame(maxWidth: .infinity)
+                .sessionEntrance(shown, order: index, offset: 18, scale: 0.6)
             }
         }
+        .overlay(alignment: .topLeading) {
+            // Chevrons sit on the gaps between the evenly spaced steps.
+            ZStack(alignment: .topLeading) {
+                ForEach(1..<max(1, steps.count), id: \.self) { gap in
+                    Image(systemName: "chevron.right").font(.system(size: 11, weight: .bold)).foregroundStyle(muted)
+                        .position(x: CGFloat(gap) * journeyWidth / CGFloat(steps.count), y: 42)
+                        .sessionEntrance(shown, order: gap + 2)
+                }
+            }
+            .frame(width: journeyWidth, height: 84, alignment: .topLeading)
+            .allowsHitTesting(false)
+        }
+        .overlay(alignment: .topLeading) {
+            JourneyBall(steps: steps.count, width: journeyWidth, play: shown && !reduceMotion)
+        }
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { journeyWidth = $0 }
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(levels.prefix(4).map { learnText($0.journeyName) }.joined(separator: ", "))
+        .accessibilityLabel(steps.map { learnText($0.journeyName) }.joined(separator: ", "))
     }
 
     // MARK: Level
 
-    private func levelPage(_ proxy: GeometryProxy, top: CGFloat) -> some View {
-        VStack(spacing: 0) {
-            LearnShowcaseStage(move: progress.showcaseMove(for: choice), playing: !reduceMotion && !testing,
-                               height: proxy.size.height * 0.4 + top, top: top)
-                .overlay(alignment: .topLeading) {
-                    learnRoundBack(identifier: "learn-onboarding-back") { page = .welcome }
-                        .padding(.leading, 16).padding(.top, top + 6)
-                }
-                .overlay(alignment: .bottomLeading) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        learnMono("LV \(choice.number ?? 1) · \(CoachSpeech.text(choice.title))")
-                            .padding(.horizontal, 11).padding(.vertical, 6)
-                            .background(TrainingHomeStyle.lime, in: .capsule).foregroundStyle(TrainingHomeStyle.buttonInk)
-                        Text(learnText(choice.looksLike)).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
-                            .fixedSize(horizontal: false, vertical: true)
-                            .contentTransition(.opacity)
-                    }
-                    .padding(.horizontal, 24).padding(.bottom, 4)
-                    .animation(.smooth(duration: 0.25), value: choice)
-                }
+    private var levelCaption: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            learnMono("LV \(choice.number ?? 1) · \(CoachSpeech.text(choice.title))")
+                .padding(.horizontal, 11).padding(.vertical, 6)
+                .background(TrainingHomeStyle.lime, in: .capsule).foregroundStyle(TrainingHomeStyle.buttonInk)
+                .id(choice)
+                .transition(reduceMotion ? .opacity : .push(from: .bottom).combined(with: .opacity))
+            Text(learnText(choice.looksLike)).font(.system(size: 15, weight: .semibold)).foregroundStyle(.white.opacity(0.9))
+                .fixedSize(horizontal: false, vertical: true)
+                .id("looks-\(choice.id)")
+                .transition(.opacity.combined(with: .offset(y: 6)))
+        }
+        .padding(.horizontal, 24).padding(.bottom, 4)
+        .animation(.bouncy(duration: 0.4, extraBounce: 0.12), value: choice)
+    }
+
+    private var levelPage: some View {
+        let shown = arrived.contains(.level)
+        return VStack(spacing: 0) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
                     Text(learnText("How many can you juggle in a row?"))
                         .font(TrainingHomeStyle.display(34, relativeTo: .title))
                         .fixedSize(horizontal: false, vertical: true)
                         .accessibilityAddTraits(.isHeader)
+                        .sessionEntrance(shown, order: 0)
                     VStack(spacing: 8) {
-                        ForEach(levels) { level in levelRow(level) }
+                        ForEach(Array(levels.enumerated()), id: \.element) { index, level in
+                            levelRow(level).sessionEntrance(shown, order: index + 2, offset: 26, scale: 0.94)
+                        }
                     }
                 }
                 .padding(.horizontal, 24).padding(.top, 14).padding(.bottom, 8)
@@ -263,8 +425,9 @@ struct LearnOnboardingView: View {
             VStack(spacing: 2) {
                 learnPrimaryButton(learnText("That's me · %@", choice.title), identifier: "learn-place-confirm") {
                     measured = nil
-                    page = .path
+                    go(.path)
                 }
+                .animation(.snappy(duration: 0.25), value: choice)
                 Button { testing = true } label: {
                     Label(learnText("Not sure? Juggle for 30 s and the camera picks."), systemImage: "camera.viewfinder")
                         .font(.system(size: 14, weight: .semibold)).foregroundStyle(muted)
@@ -275,13 +438,17 @@ struct LearnOnboardingView: View {
             }
             .padding(.horizontal, 24).padding(.bottom, 6)
             .frame(maxWidth: 560).frame(maxWidth: .infinity)
+            .sessionEntrance(shown, order: levels.count + 3, offset: 20)
         }
+        .onAppear { arrive(.level) }
     }
 
     private func levelRow(_ level: LearnLevel) -> some View {
         let on = level == choice
         return Button {
-            withAnimation(.smooth(duration: 0.25)) { choice = level }
+            guard level != choice else { return }
+            picks += 1
+            withAnimation(.bouncy(duration: 0.35, extraBounce: 0.2)) { choice = level }
         } label: {
             HStack(spacing: 12) {
                 Text(level.range(isTop: level == levels.last))
@@ -296,7 +463,10 @@ struct LearnOnboardingView: View {
                 Spacer(minLength: 0)
                 ZStack {
                     Circle().strokeBorder(on ? TrainingHomeStyle.lime : TrainingHomeStyle.line(.dark), lineWidth: 2)
-                    if on { Circle().fill(TrainingHomeStyle.lime).frame(width: 10, height: 10) }
+                    if on {
+                        Circle().fill(TrainingHomeStyle.lime).frame(width: 10, height: 10)
+                            .transition(.scale(scale: 0.1).combined(with: .opacity))
+                    }
                 }
                 .frame(width: 22, height: 22)
             }
@@ -304,6 +474,13 @@ struct LearnOnboardingView: View {
             .background(on ? TrainingHomeStyle.lime.opacity(0.08) : TrainingHomeStyle.panel(.dark), in: .rect(cornerRadius: 16))
             .overlay(RoundedRectangle(cornerRadius: 16)
                 .strokeBorder(on ? TrainingHomeStyle.lime : TrainingHomeStyle.line(.dark), lineWidth: 1.5))
+            .keyframeAnimator(initialValue: CGFloat(1), trigger: on) { content, scale in
+                content.scaleEffect(reduceMotion ? 1 : scale)
+            } keyframes: { _ in
+                // The picked row gives a small happy bounce; the one let go just settles.
+                CubicKeyframe(on ? 1.035 : 1, duration: 0.12)
+                SpringKeyframe(1, duration: 0.35, spring: .bouncy(duration: 0.35, extraBounce: 0.3))
+            }
             .contentShape(.rect)
         }
         .buttonStyle(SessionPressStyle(scale: 0.98))
@@ -314,17 +491,12 @@ struct LearnOnboardingView: View {
 
     // MARK: Path
 
-    private func pathPage(_ proxy: GeometryProxy, top: CGFloat) -> some View {
+    private var pathPage: some View {
+        let shown = arrived.contains(.path)
         let lessons = progress.lessons(in: choice)
-        let shown = Array(lessons.prefix(4))
+        let rows = Array(lessons.prefix(4))
         let nextLevel = levels.first { ($0.number ?? 0) > (choice.number ?? 0) }
         return VStack(spacing: 0) {
-            LearnShowcaseStage(move: shown.first.map(progress.previewMove(for:)) ?? progress.showcaseMove(for: choice),
-                               playing: !reduceMotion && !testing, height: proxy.size.height * 0.3 + top, top: top)
-                .overlay(alignment: .topLeading) {
-                    learnRoundBack(identifier: "learn-onboarding-back") { page = .level }
-                        .padding(.leading, 16).padding(.top, top + 6)
-                }
             ScrollView {
                 VStack(alignment: .leading, spacing: 18) {
                     VStack(alignment: .leading, spacing: 8) {
@@ -334,18 +506,24 @@ struct LearnOnboardingView: View {
                             .accessibilityAddTraits(.isHeader)
                             .accessibilityIdentifier("learn-path-title")
                     }
+                    .sessionEntrance(shown, order: 0)
                     ZStack(alignment: .topLeading) {
-                        if shown.count + (nextLevel == nil ? 0 : 1) > 1 {
+                        if rows.count + (nextLevel == nil ? 0 : 1) > 1 {
+                            // The path draws itself down; each lesson pops in as the line reaches it.
                             Rectangle().fill(TrainingHomeStyle.line(.dark)).frame(width: 2)
+                                .scaleEffect(x: 1, y: shown || reduceMotion ? 1 : 0, anchor: .top)
+                                .animation(.easeOut(duration: 0.7).delay(0.12), value: shown)
                                 .padding(.leading, 25).padding(.vertical, 34)
                         }
                         VStack(alignment: .leading, spacing: 10) {
-                            ForEach(Array(shown.enumerated()), id: \.element.id) { index, lesson in
+                            ForEach(Array(rows.enumerated()), id: \.element.id) { index, lesson in
                                 pathRow(lesson, index: index)
+                                    .sessionEntrance(shown, order: 2 + index * 3, offset: 14, scale: 0.85)
                             }
-                            if lessons.count > shown.count {
-                                Text(learnText("+ %d more", lessons.count - shown.count)).font(.system(size: 14, weight: .semibold))
+                            if lessons.count > rows.count {
+                                Text(learnText("+ %d more", lessons.count - rows.count)).font(.system(size: 14, weight: .semibold))
                                     .foregroundStyle(muted).padding(.leading, 68)
+                                    .sessionEntrance(shown, order: 2 + rows.count * 3)
                             }
                             if let nextLevel, let teaser = progress.lessons(in: nextLevel).first {
                                 HStack(spacing: 16) {
@@ -357,6 +535,7 @@ struct LearnOnboardingView: View {
                                     }
                                 }
                                 .accessibilityElement(children: .combine)
+                                .sessionEntrance(shown, order: 3 + rows.count * 3)
                             }
                         }
                     }
@@ -378,7 +557,9 @@ struct LearnOnboardingView: View {
             }
             .padding(.horizontal, 24).padding(.bottom, 6)
             .frame(maxWidth: 560).frame(maxWidth: .infinity)
+            .sessionEntrance(shown, order: 5 + rows.count * 3, offset: 22, scale: 0.92)
         }
+        .onAppear { arrive(.path) }
     }
 
     private func pathRow(_ lesson: LearnLesson, index: Int) -> some View {
@@ -391,6 +572,15 @@ struct LearnOnboardingView: View {
             }
             .frame(width: 52, height: 68).clipShape(.rect(cornerRadius: 12))
             .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(index == 0 ? TrainingHomeStyle.lime : .clear, lineWidth: 2))
+            .background {
+                // A soft ring keeps breathing around the first lesson: start here.
+                if index == 0 && !reduceMotion {
+                    RoundedRectangle(cornerRadius: 14).strokeBorder(TrainingHomeStyle.lime, lineWidth: 2)
+                        .phaseAnimator([false, true]) { ring, out in
+                            ring.scaleEffect(out ? 1.16 : 1).opacity(out ? 0 : 0.7)
+                        } animation: { out in out ? .easeOut(duration: 1.3) : .linear(duration: 0.01) }
+                }
+            }
             VStack(alignment: .leading, spacing: 3) {
                 learnMono(index == 0 ? learnText("Lesson 1 · Start here") : learnText("Lesson %d", index + 1), size: 10)
                     .foregroundStyle(index == 0 ? TrainingHomeStyle.lime : muted)

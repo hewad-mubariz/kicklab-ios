@@ -13,10 +13,10 @@ struct LearnHubView: View {
     @State private var practiceShortcut: String?
     @State private var fix: LearnFix?
     @State private var afterFix: LearnLesson?
-    @State private var onboarding = false
+    /// The first-visit intro takes the whole tab (the tab bar steps aside) until it's finished or skipped,
+    /// so the hub never flashes up underneath it.
+    @State private var intro = LearnProgress.shared.offersIntro
     @State private var showingLevels = false
-    /// The first lesson to open once onboarding has closed.
-    @State private var startAfterOnboarding: LearnLesson?
     @State private var visible = false
     @State private var heroOnScreen = true
     /// The arrival plays once per launch; coming back shows the tab as it was left.
@@ -32,28 +32,20 @@ struct LearnHubView: View {
     private var stageLesson: LearnLesson? { progress.nextLesson(in: viewingLevel) }
     private var ink: Color { TrainingHomeStyle.ink(scheme) }
     private var muted: Color { TrainingHomeStyle.muted(scheme) }
-    private var coachIsBusy: Bool { opened != nil || fix != nil || onboarding || showingLevels }
+    private var coachIsBusy: Bool { opened != nil || fix != nil || intro || showingLevels }
 
     var body: some View {
         NavigationStack {
-            GeometryReader { proxy in
-                ScrollView {
-                    VStack(spacing: 0) {
-                        hero(top: proxy.safeAreaInsets.top)
-                            .sessionEntrance(arrived, order: 0, offset: 0, scale: 0.98)
-                        VStack(alignment: .leading, spacing: 30) {
-                            path.sessionEntrance(arrived, order: 1)
-                            stuck.sessionEntrance(arrived, order: 2)
-                        }
-                        .padding(.top, 24).padding(.bottom, 28)
-                        .frame(maxWidth: 600).frame(maxWidth: .infinity)
-                    }
+            ZStack {
+                if intro {
+                    LearnOnboardingView(onFinish: finishIntro, onSkip: skipIntro)
+                        .transition(.opacity.combined(with: .scale(scale: 1.03)))
+                } else {
+                    hub.transition(.opacity)
                 }
-                .ignoresSafeArea(edges: .top)
             }
-            .background(TrainingHomeStyle.homeBackground(scheme)).foregroundStyle(ink)
             .toolbar(.hidden, for: .navigationBar)
-            .accessibilityIdentifier("learn-screen")
+            .toolbar(intro ? .hidden : .visible, for: .tabBar)
             .fullScreenCover(item: $opened, onDismiss: { practiceShortcut = nil }) { lesson in
                 LearnLessonView(lesson: lesson, watchOnly: practiceShortcut != lesson.id && !progress.isUnlocked(lesson) && hasStudioDemo(lesson))
             }
@@ -61,18 +53,6 @@ struct LearnHubView: View {
                 if let afterFix { opened = afterFix; self.afterFix = nil }
             }) { fix in
                 LearnFixSheet(selected: fix) { afterFix = $0 }
-            }
-            .fullScreenCover(isPresented: $onboarding, onDismiss: {
-                if let first = startAfterOnboarding { startAfterOnboarding = nil; opened = first }
-            }) {
-                LearnOnboardingView { placed, start in
-                    progress.place(placed)
-                    level = nil
-                    startAfterOnboarding = start ? progress.nextLesson(in: progress.homeLevel) : nil
-                    onboarding = false
-                } onSkip: {
-                    onboarding = false
-                }
             }
             .sheet(isPresented: $showingLevels) {
                 LearnLevelsView(current: viewingLevel, onPick: { picked in
@@ -84,18 +64,14 @@ struct LearnHubView: View {
                 }, onIntro: {
                     showingLevels = false
                     Task { @MainActor in
-                        try? await Task.sleep(for: .seconds(0.5))
-                        onboarding = true
+                        try? await Task.sleep(for: .seconds(0.45))
+                        withAnimation(.smooth(duration: 0.45)) { intro = true }
                     }
                 })
             }
             .onAppear {
                 visible = true
                 progress.refreshLibrary()
-                if !arrived {
-                    Self.arrivedThisLaunch = true
-                    arrived = true
-                }
             }
             .onChange(of: isSelected && visible, initial: true) { _, onLearn in
                 guard onLearn else { return }
@@ -110,20 +86,60 @@ struct LearnHubView: View {
                 // Review captures: `--learn-onboarding` shows the first-visit intro once.
                 if !Self.openedReviewLesson, arguments.contains("--learn-onboarding") {
                     Self.openedReviewLesson = true
-                    onboarding = true
-                    return
+                    intro = true
                 }
                 #endif
-                // The intro opens by itself on the first visit only, once the tab has slid in.
-                guard progress.offersIntro, opened == nil else { return }
-                Task { @MainActor in
-                    try? await Task.sleep(for: .milliseconds(350))
-                    guard visible, opened == nil, !onboarding, progress.offersIntro else { return }
-                    progress.markIntroOffered()
-                    onboarding = true
-                }
             }
             .onDisappear { visible = false }
+        }
+    }
+
+    /// The level is saved; either the first lesson opens over the intro, or the hub arrives in its place.
+    private func finishIntro(_ placed: LearnLevel, start: Bool) {
+        progress.place(placed)
+        progress.markIntroOffered()
+        level = nil
+        if start, let first = progress.nextLesson(in: progress.homeLevel) {
+            opened = first
+            // Swap to the hub under the lesson once it covers the screen, so it's there on the way back.
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(650))
+                intro = false
+            }
+        } else {
+            withAnimation(.smooth(duration: 0.45)) { intro = false }
+        }
+    }
+
+    private func skipIntro() {
+        progress.markIntroOffered()
+        withAnimation(.smooth(duration: 0.45)) { intro = false }
+    }
+
+    private var hub: some View {
+        GeometryReader { proxy in
+            ScrollView {
+                VStack(spacing: 0) {
+                    hero(top: proxy.safeAreaInsets.top)
+                        .sessionEntrance(arrived, order: 0, offset: 0, scale: 0.98)
+                    VStack(alignment: .leading, spacing: 30) {
+                        path.sessionEntrance(arrived, order: 1)
+                        stuck.sessionEntrance(arrived, order: 2)
+                    }
+                    .padding(.top, 24).padding(.bottom, 28)
+                    .frame(maxWidth: 600).frame(maxWidth: .infinity)
+                }
+            }
+            .ignoresSafeArea(edges: .top)
+        }
+        .background(TrainingHomeStyle.homeBackground(scheme)).foregroundStyle(ink)
+        .accessibilityIdentifier("learn-screen")
+        .onAppear {
+            // The arrival plays once per launch, when the hub first shows (after the intro, if there was one).
+            if !arrived {
+                Self.arrivedThisLaunch = true
+                arrived = true
+            }
         }
     }
 

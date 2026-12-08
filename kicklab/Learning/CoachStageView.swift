@@ -28,7 +28,6 @@ struct CoachStageView: View {
                         CoachModelPlayer(move: media.move, url: url, sheet: media.studioBeats, playing: playing,
                                          slow: slow, side: side, clock: clock, showsRing: showsRing, poster: still,
                                          onToggle: onToggle) { failed = media.playback }
-                            .id(url)
                     }
                 case let .clips(front, sideURL):
                     clip(media, front: front, sideURL: sideURL)

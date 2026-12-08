@@ -62,7 +62,8 @@ struct CoachModelPlayer: View {
                 .background(Color(red: 0.09, green: 0.12, blue: 0.13))
             }
         }
-        .task {
+        // A new move loads into the same 3D view (the still covers the swap) instead of building another view.
+        .task(id: url) {
             do {
                 try await studio.load(url: url)
                 studio.resetFraming(move: move, side: side)
@@ -166,6 +167,7 @@ private final class CoachModelStudio: NSObject, ObservableObject {
     private var model: Entity?
     private var clip: AnimationResource?
     private var suspendedAt: TimeInterval?
+    private var loadedURL: URL?
     private var focus = SIMD3<Float>(0, 0.82, 0.17)
     private var yaw: Float = 0
     private var pitch: Float = 0.09
@@ -196,17 +198,23 @@ private final class CoachModelStudio: NSObject, ObservableObject {
     }
 
     func load(url: URL) async throws {
-        guard playback == nil else { return }
+        guard url != loadedURL else { return }
+        // Swapping moves: zero duration brings the still back over the old move while the new one loads.
+        if loadedURL != nil { duration = 0 }
         let model = try await Entity(contentsOf: url)
         try Task.checkCancellation()
         guard let animation = model.availableAnimations.first, animation.definition.duration > 0 else {
             throw CocoaError(.fileReadCorruptFile)
         }
+        playback?.stop()
+        self.model?.removeFromParent()
         anchor.addChild(model)
         let clip = animation.repeat()
         self.model = model
         self.clip = clip
         playback = model.playAnimation(clip, transitionDuration: 0, startsPaused: true)
+        if suspendedAt != nil { suspendedAt = 0 }
+        loadedURL = url
         duration = animation.definition.duration
     }
 
