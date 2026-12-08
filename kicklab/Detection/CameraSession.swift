@@ -41,6 +41,7 @@ final class CameraSession: NSObject, ObservableObject {
     @MainActor @Published private(set) var inputSize = "-"
     @MainActor @Published private(set) var detections = 0
     @MainActor @Published private(set) var ballBox: CGRect?
+    @MainActor private(set) var coachingPlayerBox: PersonBox?
     @MainActor @Published private(set) var personBox: CGRect?
     /// Vertical velocity (frame-heights / sec) for style trails — optional.
     @MainActor @Published private(set) var ballVelocityY: Double = 0
@@ -516,6 +517,7 @@ final class CameraSession: NSObject, ObservableObject {
         fps = 0
         ballScore = 0
         ballBox = nil
+        coachingPlayerBox = nil
         personBox = nil
         ballVelocityY = 0
         modelInput = nil
@@ -891,6 +893,8 @@ extension CameraSession: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
             self.inputSize = "\(Int(snapshot.size.width))x\(Int(snapshot.size.height))"
             self.modelInput = snapshot.image
             self.ballBox = snapshot.ballRect
+            self.coachingPlayerBox = snapshot.player?.observed == true ? snapshot.player?.box :
+                (snapshot.player?.id == nil && snapshot.players.count == 1 ? snapshot.players.first?.box : nil)
             self.personBox = snapshot.personRect
             self.ballVelocityY = snapshot.vy
             if let f = snapshot.fps { self.fps = f }

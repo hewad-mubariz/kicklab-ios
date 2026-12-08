@@ -6,7 +6,10 @@ import SwiftUI
 /// The camera tries need no taps; the result shows each try and why it earned a star.
 struct LearnLessonView: View {
     @State var lesson: LearnLesson
+    var guidedLessonID: String?
     var watchOnly = false
+    @State private var showingIntro = false
+    private var guided: Bool { guidedLessonID == lesson.id && !watchOnly }
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
     @ObservedObject private var progress = LearnProgress.shared
@@ -114,7 +117,28 @@ struct LearnLessonView: View {
         .accessibilityIdentifier("learn-lesson-screen")
         .onAppear {
             coach.voiceEnabled = voice
-            if !didOpen { didOpen = true; applyMove() }
+            if !didOpen {
+                didOpen = true
+                applyMove()
+                if guided {
+                    if progress.hasSeenDemo(for: lesson) { enterGuidedPractice() }
+                    else { showingIntro = true }
+                }
+            }
+        }
+        .task(id: showingIntro && watching && playing) {
+            guard showingIntro, watching, playing else { return }
+            do {
+                if lesson.move == .touchCatch {
+                    // One full Maya cycle at normal speed before replaying the contact slowly.
+                    try await Task.sleep(for: .seconds(clock.sheet?.duration ?? 1.9))
+                    slow = true
+                    try await Task.sleep(for: .seconds(5))
+                } else {
+                    try await Task.sleep(for: .seconds(7))
+                }
+                enterGuidedPractice()
+            } catch { }
         }
         .task(id: watching && needsOpeningCue) {
             guard watching, needsOpeningCue else { return }
@@ -125,6 +149,7 @@ struct LearnLessonView: View {
         .onDisappear { coach.pause() }
         .onChange(of: scenePhase) { _, phase in if phase != .active { coach.pause() } }
         .onChange(of: lesson) { _, _ in
+            showingIntro = false
             coach.reset(); step = .watch; applyMove()
         }
         .onChange(of: coach.mode) { _, mode in if mode == .reflection, step == .practice { step = .ask } }
@@ -137,7 +162,8 @@ struct LearnLessonView: View {
 
     private var cameraTry: some View {
         let onEasier: (() -> Void)? = easierLesson == nil ? nil : { easier() }
-        return LearnTryView(lesson: coachedLesson, onEasier: onEasier, onFinish: { result in
+        let replay: (() -> Void)? = guided ? { replayIntro() } : nil
+        return LearnTryView(lesson: coachedLesson, onWatchAgain: replay, onEasier: onEasier, onFinish: { result in
             trying = false
             if let result { finish(result) }
         }, onNoCamera: {
@@ -237,7 +263,13 @@ struct LearnLessonView: View {
                     coach.pause()
                 } icon: { Image(systemName: "arkit") }
             }
-            if step == .watch {
+            if showingIntro {
+                Button(learnText("Skip")) { enterGuidedPractice() }
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 12).frame(minHeight: 44)
+                    .background(.black.opacity(0.4), in: .capsule)
+                    .accessibilityIdentifier("learn-demo-skip")
+            } else if step == .watch {
                 roundButton(label: learnText(slow ? "Half speed" : "Normal speed"), identifier: "learn-speed", selected: slow) {
                     slow.toggle()
                 } icon: { Text("½×").font(.system(size: 15, weight: .bold)) }
@@ -310,7 +342,9 @@ struct LearnLessonView: View {
     private var actions: some View {
         switch step {
         case .watch:
-            if lesson.move == .aroundTheWorld {
+            if showingIntro {
+                primaryButton(learnText("Try it"), icon: "play.fill", identifier: "learn-practice", action: enterGuidedPractice)
+            } else if lesson.move == .aroundTheWorld {
                 trickControls
             } else if !watchOnly {
                 primaryButton(learnText(lesson.touchesPerTry == nil ? "My turn" : "My turn · 3 tries"),
@@ -320,6 +354,9 @@ struct LearnLessonView: View {
                 }
             }
         case .practice:
+            if guided {
+                secondary(learnText("Watch again"), icon: "arrow.counterclockwise", identifier: "learn-watch-again", action: replayIntro)
+            }
             Button {
                 coach.finish(); step = .ask
             } label: {
@@ -691,6 +728,23 @@ struct LearnLessonView: View {
             coach.pause()
             trying = true
         }
+    }
+
+    private func replayIntro() {
+        trying = false
+        coach.pause()
+        step = .watch
+        beginDemonstration()
+        slow = lesson.move.opensAtHalfSpeed
+        showingIntro = true
+    }
+
+    private func enterGuidedPractice() {
+        showingIntro = false
+        needsOpeningCue = false
+        progress.markDemoSeen(for: lesson)
+        slow = lesson.move.opensAtHalfSpeed
+        tryAgain()
     }
 
     private func startPractice() {

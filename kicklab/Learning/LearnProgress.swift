@@ -43,6 +43,8 @@ final class LearnProgress: ObservableObject {
     static let starsKey = "juggledude.learn.stars.v1"
     static let levelKey = "juggledude.learn.level.v1"
     static let choseLevelKey = "juggledude.learn.choseLevel.v1"
+    static let pathStartKey = "juggledude.learn.pathStart.v1"
+    private static let demoSeenPrefix = "juggledude.learn.demo."
     static let introOfferedKey = "juggledude.learn.introOffered.v1"
     private static let legacyPractisedKey = "juggledude.learn.practised.v1"
 
@@ -72,6 +74,16 @@ final class LearnProgress: ObservableObject {
     }
 
     #if DEBUG
+    /// Replay placement and the opening demo on a review device while keeping earned stars.
+    static func resetOnboardingForReview(defaults: UserDefaults = .standard) {
+        for key in [levelKey, choseLevelKey, introOfferedKey, pathStartKey] {
+            defaults.removeObject(forKey: key)
+        }
+        for key in defaults.dictionaryRepresentation().keys where key.hasPrefix(demoSeenPrefix) {
+            defaults.removeObject(forKey: key)
+        }
+    }
+
     /// Clear the on-device lesson preferences before constructing the Learn tab.
     static func resetForReview(defaults: UserDefaults = .standard) {
         for key in defaults.dictionaryRepresentation().keys where key.hasPrefix("juggledude.learn.") {
@@ -123,6 +135,14 @@ final class LearnProgress: ObservableObject {
     }
     /// Lessons planned for a level whose move isn't on this device yet.
     func comingCount(in level: LearnLevel) -> Int { LearnLesson.lessons(in: level).count - lessons(in: level).count }
+    func hasSeenDemo(for lesson: LearnLesson) -> Bool {
+        defaults.bool(forKey: Self.demoSeenPrefix + lesson.id)
+    }
+
+    func markDemoSeen(for lesson: LearnLesson) {
+        defaults.set(true, forKey: Self.demoSeenPrefix + lesson.id)
+    }
+
     func stars(for lesson: LearnLesson) -> Int { stars[lesson.id] ?? 0 }
     func doneCount(in level: LearnLevel) -> Int { lessons(in: level).filter { stars(for: $0) > 0 }.count }
     func isComplete(_ level: LearnLevel) -> Bool {

@@ -70,6 +70,8 @@ struct kicklabApp: App {
         // override would keep forcing false even after the guest button writes true.
         if ProcessInfo.processInfo.arguments.contains("--reset-learn") {
             LearnProgress.resetForReview()
+        } else if ProcessInfo.processInfo.arguments.contains("--reset-learn-onboarding") {
+            LearnProgress.resetOnboardingForReview()
         }
         if ProcessInfo.processInfo.arguments.contains("--reset-welcome") {
             UserDefaults.standard.removeObject(forKey: "kicklab.welcome.completed")

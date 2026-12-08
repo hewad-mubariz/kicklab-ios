@@ -226,6 +226,7 @@ private struct LearnCameraTag: View {
 private struct LearnCameraScreen<Center: View, Panel: View>: View {
     @ObservedObject var counter: LearnCounter
     var pip: CoachMove?
+    var replayDemo: (() -> Void)?
     var choosingLens = true
     /// The dark card behind the panel. The live try drops it so the count floats on the picture.
     var panelCard = true
@@ -261,14 +262,15 @@ private struct LearnCameraScreen<Center: View, Panel: View>: View {
                 if let pip {
                     HStack {
                         Spacer()
-                        CoachStageView(move: pip, playing: false, thumbnail: true)
-                            .frame(width: 84, height: 112).clipShape(.rect(cornerRadius: 16))
-                            .overlay(alignment: .bottom) {
-                                Text("COACH").font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1.4)
-                                    .padding(.horizontal, 8).padding(.vertical, 4)
-                                    .background(.black.opacity(0.55), in: .capsule).padding(6)
-                            }
-                            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.25)))
+                        if let replayDemo {
+                            Button(action: replayDemo) {
+                                thumbnail(pip, caption: learnText("Watch again"))
+                            }.buttonStyle(.plain)
+                            .accessibilityLabel(learnText("Watch again"))
+                            .accessibilityIdentifier("learn-watch-again")
+                        } else {
+                            thumbnail(pip, caption: "COACH")
+                        }
                     }
                 }
                 Spacer(minLength: 0)
@@ -289,6 +291,17 @@ private struct LearnCameraScreen<Center: View, Panel: View>: View {
         }
         .foregroundStyle(.white)
         .preferredColorScheme(.dark)
+    }
+
+    private func thumbnail(_ move: CoachMove, caption: String) -> some View {
+        CoachStageView(move: move, playing: false, thumbnail: true)
+            .frame(width: 84, height: 112).clipShape(.rect(cornerRadius: 16))
+            .overlay(alignment: .bottom) {
+                Text(caption).font(.system(size: 10, weight: .bold))
+                    .padding(.horizontal, 8).padding(.vertical, 4)
+                    .background(.black.opacity(0.55), in: .capsule).padding(6)
+            }
+            .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(.white.opacity(0.25)))
     }
 
     private func round(_ symbol: String, label: String, identifier: String, action: @escaping () -> Void) -> some View {
@@ -366,6 +379,7 @@ private func ghostButton(_ title: String, identifier: String, action: @escaping 
 /// touches while the player resets don't count, and the next try starts once the ball is still.
 struct LearnTryView: View {
     let lesson: LearnLesson
+    var onWatchAgain: (() -> Void)?
     let onEasier: (() -> Void)?
     /// `nil` when the player left without finishing a try.
     let onFinish: (LearnTryResult?) -> Void
@@ -431,7 +445,7 @@ struct LearnTryView: View {
 
     var body: some View {
         ZStack {
-            LearnCameraScreen(counter: counter, pip: lesson.move, choosingLens: !counting,
+            LearnCameraScreen(counter: counter, pip: lesson.move, replayDemo: replayAction, choosingLens: !counting,
                               panelCard: !(counting && armed), onClose: close) {
                 tryPills
             } panel: {
@@ -864,6 +878,17 @@ struct LearnTryView: View {
         misses.append(miss)
         endedAt = Date()
         nudge = nil
+    }
+
+    private var replayAction: (() -> Void)? {
+        guard let onWatchAgain, !armed else { return nil }
+        return {
+            guard !finished else { return }
+            finished = true
+            countdown?.cancel()
+            counter.stop()
+            onWatchAgain()
+        }
     }
 
     private func close() {

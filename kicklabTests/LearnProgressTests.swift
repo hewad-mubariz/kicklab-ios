@@ -258,6 +258,28 @@ final class LearnProgressTests: XCTestCase {
 
     #if DEBUG
     @MainActor
+    func testResetOnboardingReplaysPlacementAndDemoKeepingPractice() {
+        let saved = progress()
+        let lesson = LearnLesson.lesson("touch-catch")
+        saved.place(.player)
+        saved.markIntroOffered()
+        saved.markDemoSeen(for: lesson)
+        saved.record(lesson, stars: 2)
+        saved.setFeetTried(.left, in: .shortRun)
+        defaults.set(lesson.id, forKey: LearnProgress.pathStartKey)
+        defaults.set(false, forKey: "juggledude.learn.voice.v1")
+
+        LearnProgress.resetOnboardingForReview(defaults: defaults)
+        let reopened = progress()
+        XCTAssertTrue(reopened.offersIntro)
+        XCTAssertFalse(reopened.hasSeenDemo(for: lesson))
+        XCTAssertNil(defaults.string(forKey: LearnProgress.pathStartKey))
+        XCTAssertEqual(reopened.stars(for: lesson), 2)
+        XCTAssertEqual(reopened.feetTried(in: .shortRun), .left)
+        XCTAssertEqual(defaults.object(forKey: "juggledude.learn.voice.v1") as? Bool, false)
+    }
+
+    @MainActor
     func testLearnReviewResetRestoresFirstVisitAndPreservesAppSettings() {
         let saved = progress()
         saved.place(.player)

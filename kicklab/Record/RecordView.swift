@@ -13,6 +13,9 @@ import SwiftUI
 
 struct RecordView: View {
     private let challengeTarget: Int?
+    @StateObject private var voice = JugglingVoiceCoach()
+    @AppStorage("juggling.voice.enabled") private var voiceEnabled = true
+    @State private var practiceTarget: Int?
     @State private var recoveredVideoSaved = false
     @Environment(\.dismiss) private var dismiss
     @Environment(\.scenePhase) private var scenePhase
@@ -92,16 +95,7 @@ struct RecordView: View {
 
                     VStack(spacing: 0) {
                         topBar.sessionEntrance(hudShown, offset: -14)
-                        if let challengeTarget {
-                            Label("Goal: \(challengeTarget) consecutive touches", systemImage: "flag.checkered")
-                                .font(.subheadline.weight(.semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 16).padding(.vertical, 10)
-                                .background(.black.opacity(0.55), in: .capsule)
-                                .padding(.horizontal, 24)
-                                .accessibilityElement(children: .combine)
-                                .accessibilityIdentifier("capture-challenge-goal")
-                        }
+                        coachControls
                         Spacer(minLength: 0)
                         CaptureMetrics(points: motionPoints, touchTimes: camera.recentTouchTimes, time: elapsed,
                                        showGraph: subscriptions.isPro, showsTouchMetrics: subscriptions.isPro)
@@ -144,11 +138,13 @@ struct RecordView: View {
         }
         .onDisappear {
             timerRunning = false
+            voice.reset()
             camera.stop()
             if importedVideo.isRunning { importTask?.cancel(); importedVideo.cancel() }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
+                voice.reset()
                 if camera.isRecording { beginProcessing() }
                 timerRunning = false
                 camera.stop()
@@ -160,9 +156,20 @@ struct RecordView: View {
         .onReceive(timer) { _ in
             guard timerRunning, camera.isRecording else { return }
             elapsed = camera.recordingElapsed
+            if camera.processedFrames > 0 {
+                voice.observe(box: camera.coachingPlayerBox, time: elapsed, enabled: voiceEnabled)
+            }
         }
-        .onChange(of: camera.lastTouchToken) { _, token in
+        .onChange(of: camera.touchCount) { _, _ in
             comboPeak = max(comboPeak, camera.touchCount)
+            if camera.isRecording {
+                voice.count(camera.touchCount, target: challengeTarget ?? practiceTarget, enabled: voiceEnabled)
+            }
+        }
+        .onChange(of: camera.streakAbsence) { _, absence in
+            if camera.isRecording, absence?.secondsLeft == 0 {
+                voice.endStreak(at: camera.touchCount, playerMissing: absence?.subject == .player, enabled: voiceEnabled)
+            }
         }
         .onChange(of: camera.recordingElapsed) { _, time in
             guard camera.isRecording else { return }
@@ -175,6 +182,7 @@ struct RecordView: View {
             if recording {
                 ProductAnalytics.shared.track(.trainingStarted(.juggling))
                 sessionOwner = account.user?.id
+                voice.start(best: sessionOwner == nil ? JugglingRecords.personalBest : player.personalBest)
                 resultID = UUID(); resultStartedAt = Date()
                 comboPeak = 0
                 motionPoints = []
@@ -194,6 +202,9 @@ struct RecordView: View {
         }
         .onChange(of: camera.recordingURL) { _, url in
             guard let url, showProcessing, camera.recordingError == nil else { return }
+            if scenePhase == .active {
+                voice.finish(camera.touchCount, enabled: voiceEnabled)
+            }
             var summary = SessionSummary.make(
                 touches: camera.touchCount,
                 duration: elapsed,
@@ -510,6 +521,42 @@ struct RecordView: View {
 
     // MARK: - Capture HUD
 
+    private var coachControls: some View {
+        VStack(spacing: 6) {
+            HStack {
+                Button {
+                    voiceEnabled.toggle()
+                    if !voiceEnabled { voice.silence() }
+                } label: {
+                    Image(systemName: voiceEnabled ? "speaker.wave.2.fill" : "speaker.slash.fill")
+                        .frame(width: 44, height: 44)
+                }
+                .accessibilityLabel(voiceEnabled ? "Mute juggling coach" : "Enable juggling coach")
+                if let challengeTarget {
+                    Label("Goal: \(challengeTarget) consecutive touches", systemImage: "flag.checkered")
+                        .font(.subheadline.weight(.semibold))
+                        .accessibilityIdentifier("capture-challenge-goal")
+                } else {
+                    Menu {
+                        Button("No target") { practiceTarget = nil }
+                        ForEach([10, 25, 50, 100], id: \.self) { target in
+                            Button("\(target) touches") { practiceTarget = target }
+                        }
+                    } label: {
+                        Label(practiceTarget.map { "Target \($0)" } ?? "Set target", systemImage: "flag")
+                    }
+                    .disabled(camera.isRecording || camera.isPreparingRecording || camera.isFinishingRecording)
+                }
+            }
+            if camera.isRecording, let warning = voice.warning {
+                Text(warning).font(.subheadline.weight(.semibold))
+            }
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, 12)
+        .background(.black.opacity(0.55), in: .rect(cornerRadius: 16))
+    }
+
     private var topBar: some View {
         VStack(alignment: .leading, spacing: 18) {
             HStack {
@@ -531,10 +578,11 @@ struct RecordView: View {
                 CaptureSessionBadge(number: sessionNumber, recording: camera.isRecording,
                                     preparing: camera.isPreparingRecording)
             }.zIndex(1)
-            CaptureTouchCounter(count: controlState == .ready ? 0 : camera.touchCount,
+            CaptureTouchCounter(count: controlState == .ready ? 0 : max(0, camera.touchCount - voice.offset),
                                 warn: camera.tooShaky || camera.streakAbsence != nil)
                 .allowsHitTesting(false)
-            if !camera.tooShaky, let absence = camera.streakAbsence {
+            if !camera.tooShaky, let absence = camera.streakAbsence,
+               absence.subject == .ball {
                 CaptureStreakWarning(warning: absence).transition(.sessionDrop)
             } else if let captureWarning {
                 Text(captureWarning).font(.caption.weight(.semibold)).foregroundStyle(Theme.warn)

@@ -9,6 +9,8 @@ struct LearnHubView: View {
     @ObservedObject private var progress = LearnProgress.shared
     /// The level being browsed; nil follows the player's own level.
     @State private var level: LearnLevel?
+    @AppStorage(LearnProgress.pathStartKey) private var pathStartID = ""
+    @State private var guidedEntry = false
     @State private var opened: LearnLesson?
     @State private var practiceShortcut: String?
     @State private var fix: LearnFix?
@@ -45,8 +47,8 @@ struct LearnHubView: View {
                 }
             }
             .toolbar(.hidden, for: .navigationBar)
-            .fullScreenCover(item: $opened, onDismiss: { practiceShortcut = nil }) { lesson in
-                LearnLessonView(lesson: lesson, watchOnly: practiceShortcut != lesson.id && !progress.isUnlocked(lesson) && hasStudioDemo(lesson))
+            .fullScreenCover(item: $opened, onDismiss: { practiceShortcut = nil; guidedEntry = false }) { lesson in
+                LearnLessonView(lesson: lesson, guidedLessonID: guidedEntry ? lesson.id : nil, watchOnly: practiceShortcut != lesson.id && !progress.isUnlocked(lesson) && hasStudioDemo(lesson))
             }
             .sheet(item: $fix, onDismiss: {
                 if let afterFix { opened = afterFix; self.afterFix = nil }
@@ -58,6 +60,7 @@ struct LearnHubView: View {
                     withAnimation(.smooth) {
                         progress.place(picked)
                         level = progress.visibleLevel(for: picked)
+                        pathStartID = progress.nextLesson(in: progress.visibleLevel(for: picked))?.id ?? ""
                     }
                     showingLevels = false
                 }, onIntro: {
@@ -98,7 +101,10 @@ struct LearnHubView: View {
         progress.place(placed)
         progress.markIntroOffered()
         level = nil
-        if start, let first = progress.nextLesson(in: progress.homeLevel) {
+        let next = progress.nextLesson(in: progress.homeLevel)
+        pathStartID = next?.id ?? ""
+        if start, let first = next {
+            guidedEntry = true
             opened = first
             // Swap to the hub under the lesson once it covers the screen, so it's there on the way back.
             Task { @MainActor in
@@ -200,7 +206,10 @@ struct LearnHubView: View {
                 Text(learnText(lesson.title)).font(TrainingHomeStyle.display(38, relativeTo: .largeTitle)).foregroundStyle(.white)
                     .accessibilityIdentifier("learn-stage-title")
                 Text(meta(lesson)).font(.subheadline).foregroundStyle(.white.opacity(0.65))
-                Button { opened = lesson } label: {
+                Button {
+                    guidedEntry = unlocked && pathStartID == lesson.id
+                    opened = lesson
+                } label: {
                     HStack(spacing: 10) {
                         Image(systemName: canWatch ? "play.fill" : "lock.fill").font(.system(size: 15, weight: .bold))
                         Text(learnText(unlocked ? "Start lesson" : (canWatch ? "Watch demo" : "Locked"))).font(.system(size: 18, weight: .bold))

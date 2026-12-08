@@ -241,6 +241,20 @@ final class LearningCoachUITests: XCTestCase {
         XCTAssertTrue(app.buttons["learn-path-start"].waitForExistence(timeout: 5))
         app.buttons["learn-path-start"].tap()
         waitForLabel(app.staticTexts["learn-lesson-title"], "One touch. One catch.", timeout: 10)
+        let skip = app.buttons["learn-demo-skip"]
+        XCTAssertTrue(skip.waitForExistence(timeout: 3))
+        skip.tap()
+        practiseWithoutCamera(app)
+        app.buttons["learn-watch-again"].tap()
+        XCTAssertTrue(skip.waitForExistence(timeout: 3))
+        // Let the replay finish by itself. Returning to this step then goes straight to the tries.
+        let camera = app.descendants(matching: .any)["learn-try-screen"].firstMatch
+        XCTAssertTrue(camera.waitForExistence(timeout: 14))
+        app.buttons["Close"].firstMatch.tap()
+        app.buttons["learn-close"].tap()
+        app.buttons["learn-start"].tap()
+        XCTAssertTrue(camera.waitForExistence(timeout: 6))
+        XCTAssertFalse(skip.exists)
     }
 
     /// Unfinished comparisons stay hidden; the ready other-foot shortcut still works.
