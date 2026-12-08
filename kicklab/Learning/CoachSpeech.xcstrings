@@ -987,6 +987,35 @@
         }
       }
     },
+    "After the touch, catch it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach dem Kontakt fangen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Después del toque, atrápalo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Après la touche, attrape-le."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Depois do toque, pegue a bola."
+          }
+        }
+      }
+    },
     "Again": {
       "extractionState": "manual",
       "localizations": {
@@ -1828,6 +1857,35 @@
         }
       }
     },
+    "Caught it!": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gefangen!"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "¡Atrapado!"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Attrapé !"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pegou!"
+          }
+        }
+      }
+    },
     "Change the height.": {
       "extractionState": "manual",
       "localizations": {
@@ -2346,6 +2404,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Solte, coxa, segure."
+          }
+        }
+      }
+    },
+    "Dropped": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gefallen"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cayó"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tombé"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caiu"
           }
         }
       }
@@ -3945,6 +4032,64 @@
         }
       }
     },
+    "It dropped.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtergefallen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cayó."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il est tombé."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caiu."
+          }
+        }
+      }
+    },
+    "It dropped. Catch it next time.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Er ist runtergefallen. Fang ihn beim nächsten Mal."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se cayó. Atrápalo la próxima vez."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Il est tombé. Attrape-le la prochaine fois."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Caiu. Pegue da próxima vez."
+          }
+        }
+      }
+    },
     "It goes too high.": {
       "extractionState": "manual",
       "localizations": {
@@ -4144,6 +4289,64 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dê toques leves e mantenha a bola perto."
+          }
+        }
+      }
+    },
+    "Keep every touch below your chest.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halte jeden Kontakt unter Brusthöhe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén cada toque por debajo del pecho."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garde chaque touche sous la poitrine."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantenha cada toque abaixo do peito."
+          }
+        }
+      }
+    },
+    "Keep every touch below your waist.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Halte jeden Kontakt unter Hüfthöhe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantén cada toque por debajo de la cintura."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Garde chaque touche sous la taille."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mantenha cada toque abaixo da cintura."
           }
         }
       }
@@ -5743,6 +5946,35 @@
         }
       }
     },
+    "No catch": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Fang"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sin atrapar"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pas attrapé"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sem pegar"
+          }
+        }
+      }
+    },
     "No rush. The bounce gives you time.": {
       "extractionState": "manual",
       "localizations": {
@@ -6058,6 +6290,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Um pé, o outro e segure. Vamos tentar juntos."
+          }
+        }
+      }
+    },
+    "One foot, then the other.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Fuß, dann der andere."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un pie y luego el otro."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Un pied, puis l'autre."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um pé, depois o outro."
           }
         }
       }
@@ -7421,6 +7682,93 @@
           "stringUnit": {
             "state": "translated",
             "value": "PASSO %d DE %d"
+          }
+        }
+      }
+    },
+    "Same foot": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gleicher Fuß"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mismo pie"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Même pied"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mesmo pé"
+          }
+        }
+      }
+    },
+    "Same foot twice.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zweimal derselbe Fuß."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dos veces el mismo pie."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deux fois le même pied."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O mesmo pé duas vezes."
+          }
+        }
+      }
+    },
+    "Same foot twice. Switch feet each touch.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zweimal derselbe Fuß. Wechsle bei jedem Kontakt."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dos veces el mismo pie. Cambia de pie en cada toque."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deux fois le même pied. Change de pied à chaque touche."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "O mesmo pé duas vezes. Troque de pé a cada toque."
           }
         }
       }
@@ -8904,6 +9252,93 @@
         }
       }
     },
+    "That was your left foot. Use your right.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das war dein linker Fuß. Nimm den rechten."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ese fue tu pie izquierdo. Usa el derecho."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C'était ton pied gauche. Utilise le droit."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esse foi o seu pé esquerdo. Use o direito."
+          }
+        }
+      }
+    },
+    "That was your right foot. Use your left.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das war dein rechter Fuß. Nimm den linken."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ese fue tu pie derecho. Usa el izquierdo."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C'était ton pied droit. Utilise le gauche."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Esse foi o seu pé direito. Use o esquerdo."
+          }
+        }
+      }
+    },
+    "That went too high.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das war zu hoch."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eso subió demasiado."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "C'était trop haut."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Subiu demais."
+          }
+        }
+      }
+    },
     "That's me · %@": {
       "extractionState": "manual",
       "localizations": {
@@ -9132,6 +9567,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "De coxa em coxa."
+          }
+        }
+      }
+    },
+    "Three": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Drei"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tres"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trois"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Três"
           }
         }
       }
@@ -9426,6 +9890,64 @@
         }
       }
     },
+    "Too high. Keep it below your chest.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu hoch. Halte ihn unter Brusthöhe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiado alto. Mantenlo por debajo del pecho."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trop haut. Garde-le sous la poitrine."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alto demais. Mantenha abaixo do peito."
+          }
+        }
+      }
+    },
+    "Too high. Keep it below your waist.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zu hoch. Halte ihn unter Hüfthöhe."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Demasiado alto. Mantenlo por debajo de la cintura."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trop haut. Garde-le sous la taille."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alto demais. Mantenha abaixo da cintura."
+          }
+        }
+      }
+    },
     "Touch %d": {
       "extractionState": "manual",
       "localizations": {
@@ -9567,6 +10089,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Toque e passo. Toque e passo."
+          }
+        }
+      }
+    },
+    "Touch, then catch it before it lands.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontakt, dann fangen, bevor er landet."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toca y atrápalo antes de que caiga."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une touche, puis attrape-le avant qu'il tombe."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Toque e pegue antes de cair."
           }
         }
       }
@@ -10557,6 +11108,35 @@
         }
       }
     },
+    "Use your left foot": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimm den linken Fuß"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa el pie izquierdo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilise le pied gauche"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use o pé esquerdo"
+          }
+        }
+      }
+    },
     "Use your legs, not your neck.": {
       "extractionState": "manual",
       "localizations": {
@@ -10582,6 +11162,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Use as pernas e mantenha o pescoço firme."
+          }
+        }
+      }
+    },
+    "Use your right foot": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nimm den rechten Fuß"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Usa el pie derecho"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Utilise le pied droit"
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use o pé direito"
           }
         }
       }
@@ -11046,6 +11655,35 @@
           "stringUnit": {
             "state": "translated",
             "value": "Você"
+          }
+        }
+      }
+    },
+    "You didn't catch it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht gefangen."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No lo atrapaste."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tu ne l'as pas attrapé."
+          }
+        },
+        "pt-BR": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Você não pegou."
           }
         }
       }

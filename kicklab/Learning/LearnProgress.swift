@@ -7,6 +7,8 @@ struct LearnTryResult: Equatable {
     var goal: Int
     /// The player counted the tries themselves; the camera didn't.
     var selfReported = false
+    /// Why a camera try missed even with enough touches (dropped, too high, same foot), by try.
+    var misses: [LearnTryMiss?] = []
 
     private(set) var confirmedCatches: Int? = nil
 
@@ -16,7 +18,15 @@ struct LearnTryResult: Equatable {
         return result
     }
 
-    var stars: Int { confirmedCatches ?? min(3, tries.filter { $0 >= max(1, goal) }.count) }
+    var stars: Int { confirmedCatches ?? min(3, tries.indices.filter(hit).count) }
+
+    /// A try reached its goal and nothing else went wrong.
+    func hit(_ index: Int) -> Bool {
+        guard tries.indices.contains(index) else { return false }
+        return tries[index] >= max(1, goal) && miss(index) == nil
+    }
+
+    func miss(_ index: Int) -> LearnTryMiss? { misses.indices.contains(index) ? misses[index] : nil }
     var touches: Int { tries.reduce(0, +) }
     var bestInARow: Int { tries.max() ?? 0 }
 

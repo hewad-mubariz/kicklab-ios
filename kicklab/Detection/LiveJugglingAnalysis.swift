@@ -36,6 +36,9 @@ nonisolated struct LiveAnalysisUpdate {
     var players: [ActiveJugglerTracker.Player] = []
     var player: ActivePlayerSelection? = nil
     var absence: LiveAbsenceWarning? = nil
+    /// The foot that met the ball for `touched`, when the contact poses could tell. Lessons use it to
+    /// check one-foot and alternating drills while the try is running.
+    var touchedFoot: TouchFoot? = nil
 }
 
 /// Owns live inference and numeric session results. All methods run on the
@@ -369,6 +372,10 @@ nonisolated final class RFAppCounterCore {
         let liveTime = max(0, sourceTime - recordingStartSeconds)
         let recentTimes = touchesThisRun.suffix(8).map(\.time)
         let diagnostic = counter.latestDiagnostic?.relative(to: recordingStartSeconds)
+        // The contact check has already recorded the poses around this touch, so its foot is known now.
+        let touchedFoot = confirmed.last.flatMap { touch in
+            contactVerifier?.touchFeet.feet(atContactMs: [touch.timestampMs]).first ?? nil
+        }
         return LiveAnalysisUpdate(
             liveTime: liveTime, recentTimes: recentTimes, processedFrames: index + 1,
             diagnostic: diagnostic, performance: performance,
@@ -392,7 +399,8 @@ nonisolated final class RFAppCounterCore {
             touched: confirmed.last.map { CGPoint(x: $0.x, y: $0.y) },
             dropped: plausibility.rejectedSize + plausibility.rejectedJump,
             vy: counter.lastPoint?.vy ?? 0,
-            players: playerTracker.players, player: player
+            players: playerTracker.players, player: player,
+            touchedFoot: touchedFoot
         )
 
     }

@@ -137,7 +137,7 @@ struct LearnLessonView: View {
 
     private var cameraTry: some View {
         let onEasier: (() -> Void)? = easierLesson == nil ? nil : { easier() }
-        return LearnTryView(lesson: coachedLesson, onEasier: onEasier, onFinish: { result in
+        return LearnTryView(lesson: coachedLesson, foot: practiceFoot, onEasier: onEasier, onFinish: { result in
             trying = false
             if let result { finish(result) }
         }, onNoCamera: {
@@ -504,7 +504,8 @@ struct LearnLessonView: View {
             } else {
                 HStack(spacing: 8) {
                     ForEach(Array(result.tries.prefix(3).enumerated()), id: \.offset) { index, touches in
-                        tryTile(index: index, touches: touches, goal: goal, selfReported: result.selfReported)
+                        tryTile(index: index, touches: touches, hit: result.selfReported ? touches > 0 : result.hit(index),
+                                miss: result.miss(index), selfReported: result.selfReported)
                     }
                 }
                 .accessibilityElement(children: .contain)
@@ -561,8 +562,11 @@ struct LearnLessonView: View {
         coachedLesson.practiceCues.dropFirst().first ?? coachedLesson.steps.last ?? coachedLesson.cue
     }
 
-    private func tryTile(index: Int, touches: Int, goal: Int, selfReported: Bool) -> some View {
-        let hit = selfReported ? touches > 0 : touches >= goal
+    private func tryTile(index: Int, touches: Int, hit: Bool, miss: LearnTryMiss?, selfReported: Bool) -> some View {
+        let counted: String = selfReported ? learnText(hit ? "Worked" : "Not yet")
+            : "\(touches) " + learnText(touches == 1 ? "touch" : "touches")
+        let why: String = miss.map { ", " + learnText($0.label) } ?? ""
+        let spoken: String = learnText("TRY %d", index + 1) + ": " + counted + why + (hit ? " ✓" : "")
         return VStack(alignment: .leading, spacing: 0) {
             HStack {
                 Text(learnText("TRY %d", index + 1)).font(.system(size: 10, weight: .heavy, design: .monospaced)).tracking(1.2).foregroundStyle(muted)
@@ -578,6 +582,10 @@ struct LearnLessonView: View {
                     Text("\(touches)").font(TrainingHomeStyle.display(32, relativeTo: .title)).foregroundStyle(hit ? .white : muted)
                     Text(learnText(touches == 1 ? "touch" : "touches")).font(.caption).foregroundStyle(muted)
                 }
+                if let miss {
+                    Text(learnText(miss.label).uppercased()).font(.system(size: 9, weight: .heavy, design: .monospaced)).tracking(1)
+                        .foregroundStyle(.orange).lineLimit(1).minimumScaleFactor(0.8)
+                }
             }
         }
         .padding(.horizontal, 12).padding(.vertical, 10)
@@ -585,8 +593,7 @@ struct LearnLessonView: View {
         .background(.white.opacity(0.06), in: .rect(cornerRadius: 16))
         .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(hit ? TrainingHomeStyle.lime.opacity(0.55) : .white.opacity(0.1), lineWidth: 1.5))
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(learnText("TRY %d", index + 1) + ": " + (selfReported ? learnText(hit ? "Worked" : "Not yet")
-            : "\(touches) " + learnText(touches == 1 ? "touch" : "touches")) + (hit ? " ✓" : ""))
+        .accessibilityLabel(spoken)
     }
 
     private func nextShown(_ result: LearnTryResult, unlocked: LearnLesson?) -> LearnLesson? {

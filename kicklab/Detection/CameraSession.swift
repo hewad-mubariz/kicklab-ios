@@ -60,6 +60,8 @@ final class CameraSession: NSObject, ObservableObject {
     /// the view can fire one pulse per touch without re-firing on every frame.
     @MainActor @Published private(set) var lastTouchAt: CGPoint?
     @MainActor @Published private(set) var lastTouchToken = 0
+    /// The foot of the newest touch (set just before `lastTouchToken` changes); nil when unknown.
+    @MainActor private(set) var lastTouchFoot: TouchFoot?
     @MainActor @Published private(set) var touchDiagnostic: TouchDebugEvent?
     #if DEBUG
     @MainActor @Published private(set) var activePlayers: [ActiveJugglerTracker.Player] = []
@@ -518,6 +520,7 @@ final class CameraSession: NSObject, ObservableObject {
         ballVelocityY = 0
         modelInput = nil
         lastTouchAt = nil
+        lastTouchFoot = nil
         cameraShift = 0
         tooShaky = false
         streakAbsence = nil
@@ -897,6 +900,7 @@ extension CameraSession: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
             self.tooShaky = snapshot.shaky
             self.streakAbsence = snapshot.absence
             if let at = snapshot.touched {
+                self.lastTouchFoot = snapshot.touchedFoot
                 self.lastTouchAt = at
                 self.lastTouchToken &+= 1
             }

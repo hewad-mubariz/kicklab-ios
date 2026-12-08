@@ -31,6 +31,12 @@ final class LearnCounter: ObservableObject {
     @Published private(set) var frame = LearnFrameCheck()
     /// A box below this line in the picture (0 at the top, 1 at the bottom) has its feet in view.
     static let feetLine: CGFloat = 0.97
+    /// One counted touch: when, and which foot when the camera could tell.
+    struct Touch { let at: Date; let foot: TouchFoot? }
+    /// Each touch as it lands, just after `touches` went up, for drills that check the foot.
+    let touchEvents = PassthroughSubject<Touch, Never>()
+    /// Every detector update while counting: the ball and the person in the picture (0–1, y down).
+    let samples = PassthroughSubject<(ball: CGRect?, person: CGRect?), Never>()
     private var lastPerson: Date?
     private var lastBall: Date?
     private var lastFeet: Date?
@@ -101,6 +107,8 @@ final class LearnCounter: ObservableObject {
             }
         }.store(in: &bag)
         camera.$touchCount.sink { [weak self] count in self?.counted(count) }.store(in: &bag)
+        // The token moves after the count, with the touch's foot already set.
+        camera.$lastTouchToken.dropFirst().sink { [weak self] _ in self?.landed() }.store(in: &bag)
         camera.$personBox.combineLatest(camera.$ballBox).sink { [weak self] person, ball in
             self?.see(person: person, ball: ball)
         }.store(in: &bag)
@@ -146,6 +154,16 @@ final class LearnCounter: ObservableObject {
         func recent(_ date: Date?) -> Bool { date.map { now.timeIntervalSince($0) < 1 } ?? false }
         let next = LearnFrameCheck(you: recent(lastPerson), ball: recent(lastBall), feet: recent(lastFeet))
         if next != frame { frame = next }
+        samples.send((ball, person))
+    }
+
+    private func landed() {
+        guard state == .counting else { return }
+        let foot = camera.lastTouchFoot
+        let ball = camera.ballBox.map { String(format: "%.2f", $0.midY) } ?? "-"
+        let person = camera.personBox.map { String(format: "%.2f-%.2f", $0.minY, $0.maxY) } ?? "-"
+        log.event("touch \(touches) foot=\(foot?.rawValue ?? "?") ballY=\(ball) person=\(person)")
+        touchEvents.send(Touch(at: Date(), foot: foot))
     }
 
     private func counted(_ count: Int) {
@@ -348,6 +366,8 @@ private func ghostButton(_ title: String, identifier: String, action: @escaping 
 /// touches while the player resets don't count, and the next try starts once the ball is still.
 struct LearnTryView: View {
     let lesson: LearnLesson
+    /// The foot picked before the try, for the one-foot drills.
+    var foot: BodySide? = nil
     let onEasier: (() -> Void)?
     /// `nil` when the player left without finishing a try.
     let onFinish: (LearnTryResult?) -> Void
@@ -375,6 +395,20 @@ struct LearnTryView: View {
     /// When the last try ended. Until the next try starts, touches don't count.
     @State private var endedAt: Date?
     @State private var finished = false
+    /// Why each finished try missed, beyond too few touches.
+    @State private var misses: [LearnTryMiss?] = []
+    /// Touches in this try that don't count (the other foot in a one-foot drill, a repeat in an alternating one).
+    @State private var rejected = 0
+    /// The foot of the last touch that counted in this try.
+    @State private var lastFoot: TouchFoot?
+    /// When the last touch that counted in this try landed; a low drill checks the flight after it.
+    @State private var lastCounted: Date?
+    /// "Use your left foot" while the wrong foot keeps touching.
+    @State private var nudge: String?
+    /// Updated with every detector frame, so it lives outside view state and doesn't redraw the screen.
+    @State private var tracking = TryTracking()
+    /// After the goal touch of a touch-and-catch try, until the catch or the drop.
+    @State private var waitingForCatch = false
     private let tick = Timer.publish(every: 0.2, on: .main, in: .common).autoconnect()
     /// All three must stay in the picture this long before the count-in.
     static let framedTime: TimeInterval = 0.8
@@ -388,8 +422,9 @@ struct LearnTryView: View {
     /// The next try also waits until no touch has come for this long.
     static let settleGap: TimeInterval = 1.0
     private var goal: Int { max(1, lesson.touchesPerTry ?? 1) }
-    private var current: Int { max(0, counter.touches - tryStart) }
-    private var catches: Bool { lesson.move.motion?.endsWithCatch ?? false }
+    private var current: Int { max(0, counter.touches - tryStart - rejected) }
+    private var rules: LearnTouchRules { .lesson(lesson.id, foot: foot) }
+    private var catches: Bool { rules.endsWithCatch }
     private var counting: Bool { counter.state == .counting }
 
     var body: some View {
@@ -444,12 +479,15 @@ struct LearnTryView: View {
             }
         }
         .onChange(of: counter.touches) { _, _ in checkGoal() }
+        .onReceive(counter.touchEvents) { touch in judge(touch) }
+        .onReceive(counter.samples) { sample in observe(ball: sample.ball, person: sample.person) }
         .onReceive(tick) { _ in checkTry() }
     }
 
     private var result: LearnTryResult {
         let running = armed && endedAt == nil && current > 0 && tries.count < 3
-        return LearnTryResult(tries: tries + (running ? [current] : []), goal: goal)
+        return LearnTryResult(tries: tries + (running ? [current] : []), goal: goal,
+                              misses: misses + (running ? [nil] : []))
     }
 
     // MARK: Views
@@ -458,7 +496,7 @@ struct LearnTryView: View {
         HStack(spacing: 6) {
             ForEach(0..<3, id: \.self) { index in
                 let done = index < tries.count
-                let hit = done && tries[index] >= goal
+                let hit = done && tries[index] >= goal && misses[index] == nil && !(index == tries.count - 1 && waitingForCatch)
                 let now = index == tries.count && armed && endedAt == nil
                 HStack(spacing: 4) {
                     if done { Image(systemName: hit ? "checkmark" : "xmark").font(.system(size: 10, weight: .heavy)) }
@@ -567,6 +605,15 @@ struct LearnTryView: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 0) {
+                if let nudge, endedAt == nil {
+                    Label(learnText(nudge), systemImage: "shoeprints.fill")
+                        .font(.system(size: 17, weight: .bold))
+                        .padding(.horizontal, 14).frame(minHeight: 40)
+                        .background(.orange.opacity(0.9), in: .capsule)
+                        .foregroundStyle(.black)
+                        .transition(.scale.combined(with: .opacity))
+                        .accessibilityIdentifier("learn-try-nudge")
+                }
                 Text("\(shown)").font(TrainingHomeStyle.display(170, relativeTo: .largeTitle))
                     .foregroundStyle(hit ? TrainingHomeStyle.lime : .white)
                     .contentTransition(.numericText()).animation(.snappy, value: shown)
@@ -580,20 +627,25 @@ struct LearnTryView: View {
     }
 
     private func between(number: Int, touches: Int) -> some View {
-        let hit = touches >= goal
+        let miss = misses.last ?? nil
+        let waiting = waitingForCatch
+        let hit = touches >= goal && miss == nil && !waiting
         return ZStack {
             Color.black.opacity(0.62).ignoresSafeArea()
             VStack(spacing: 12) {
-                Image(systemName: hit ? "checkmark" : "arrow.counterclockwise")
+                Image(systemName: waiting ? "hands.and.sparkles.fill" : (hit ? "checkmark" : (miss == nil ? "arrow.counterclockwise" : "xmark")))
                     .font(.system(size: 36, weight: .heavy))
                     .foregroundStyle(hit ? TrainingHomeStyle.buttonInk : .white)
                     .frame(width: 84, height: 84)
-                    .background(hit ? TrainingHomeStyle.lime : Color.white.opacity(0.16), in: .circle)
-                Text(hit ? learnText(catches ? "Goal! Now catch it." : "Goal!") : learnText("Try %d done.", number))
+                    .background(hit ? TrainingHomeStyle.lime : (miss == nil ? Color.white.opacity(0.16) : Color.orange.opacity(0.85)), in: .circle)
+                    .contentTransition(.symbolEffect(.replace))
+                Text(waiting ? learnText("Goal! Now catch it.") : (miss.map(missTitle) ?? (hit ? learnText(catches ? "Caught it!" : "Goal!")
+                                                                                              : learnText("Try %d done.", number))))
                     .font(TrainingHomeStyle.display(52, relativeTo: .largeTitle)).multilineTextAlignment(.center)
-                Text(hit ? learnText(touches == 1 ? "Try %d · 1 touch" : "Try %d · %d touches", number, touches)
+                    .accessibilityIdentifier("learn-try-between-title")
+                Text(miss.map(missLine) ?? (touches >= goal ? learnText(touches == 1 ? "Try %d · 1 touch" : "Try %d · %d touches", number, touches)
                          : learnText(touches == 1 ? "1 touch. The goal is %d." : "%d touches. The goal is %d.",
-                                     touches == 1 ? goal : touches, goal))
+                                     touches == 1 ? goal : touches, goal)))
                     .font(.system(size: 18, weight: .semibold)).foregroundStyle(.white.opacity(0.85))
                     .multilineTextAlignment(.center)
                 Text(number >= 3 ? learnText("That's three tries.") : learnText("Try %d starts when the ball is still in your hands.", number + 1))
@@ -602,8 +654,27 @@ struct LearnTryView: View {
             }
             .padding(.horizontal, 32)
         }
+        .animation(.snappy, value: waiting)
         .accessibilityElement(children: .combine)
         .accessibilityIdentifier("learn-try-between")
+    }
+
+    private func missTitle(_ miss: LearnTryMiss) -> String {
+        switch miss {
+        case .dropped: learnText("It dropped.")
+        case .notCaught: learnText("You didn't catch it.")
+        case .tooHigh: learnText("That went too high.")
+        case .sameFoot: learnText("Same foot twice.")
+        }
+    }
+
+    private func missLine(_ miss: LearnTryMiss) -> String {
+        switch miss {
+        case .dropped: learnText("Touch, then catch it before it lands.")
+        case .notCaught: learnText("After the touch, catch it.")
+        case .tooHigh: learnText(rules.ceiling == .chest ? "Keep every touch below your chest." : "Keep every touch below your waist.")
+        case .sameFoot: learnText("One foot, then the other.")
+        }
     }
 
     // MARK: Flow
@@ -642,9 +713,10 @@ struct LearnTryView: View {
     private func startCountIn() {
         guard counting, !armed, countdown == nil else { return }
         countdown = Task { @MainActor in
-            coach.say("Three, two, one.")
+            // The coach says each number as it shows, so voice and screen count together.
             for value in [3, 2, 1] {
                 withAnimation { countIn = value }
+                coach.say(["One", "Two", "Three"][value - 1])
                 try? await Task.sleep(for: .seconds(1))
                 if Task.isCancelled { return }
             }
@@ -658,6 +730,10 @@ struct LearnTryView: View {
     /// Starts the next try from the touches counted so far.
     private func arm() {
         tryStart = counter.touches
+        rejected = 0
+        lastFoot = nil
+        lastCounted = nil
+        nudge = nil
         endedAt = nil
         switch tries.count {
         case 0: coach.say("Try one. %@", lesson.cue)
@@ -670,7 +746,75 @@ struct LearnTryView: View {
     private func checkGoal() {
         guard counting, armed, endedAt == nil, current >= goal else { return }
         end(current)
-        coach.say(catches ? "Yes! Catch it." : "Yes! That's the goal.")
+        if catches {
+            // The try only counts once the ball is caught; the camera watches where it ends up.
+            tracking.watch = LearnCatchWatch(started: Date())
+            waitingForCatch = true
+            coach.say("Yes! Catch it.")
+        } else {
+            coach.say("Yes! That's the goal.")
+        }
+    }
+
+    /// Each touch as it lands: the foot rule for one-foot and alternating drills.
+    private func judge(_ touch: LearnCounter.Touch) {
+        guard counting, armed, !finished else { return }
+        if let watch = tracking.watch {
+            settleCatch(watch.touched())
+            return
+        }
+        guard endedAt == nil else { return }
+        let verdict = rules.judge(touch.foot, previous: lastFoot)
+        counter.log.event("judge foot=\(touch.foot?.rawValue ?? "?") verdict=\(verdict)")
+        switch verdict {
+        case .counts:
+            lastFoot = touch.foot
+            lastCounted = touch.at
+            if nudge != nil { withAnimation { nudge = nil } }
+        case .wrongFoot(let expected):
+            rejected += 1
+            withAnimation(.bouncy) { nudge = expected == .left ? "Use your left foot" : "Use your right foot" }
+            coach.say(LearnTouchRules.wrongFootLine(expected))
+        case .sameFootTwice:
+            rejected += 1
+            end(current, miss: .sameFoot)
+            coach.say("Same foot twice. Switch feet each touch.")
+        }
+    }
+
+    /// Each detector update: the body lines, the height of a low drill's flights, and the catch.
+    private func observe(ball box: CGRect?, person: CGRect?) {
+        if let person { tracking.body.observe(person) }
+        guard counting, armed, !finished else { return }
+        let now = Date()
+        let ball = box.map { CGPoint(x: $0.midX, y: $0.midY) }
+        if var watch = tracking.watch {
+            if let outcome = watch.observe(ball: ball, body: tracking.body, at: now) { settleCatch(outcome) } else { tracking.watch = watch }
+            return
+        }
+        // A low or close drill: the flight after a touch must stay under its line.
+        guard endedAt == nil, let ceiling = rules.ceiling, let lastCounted, now.timeIntervalSince(lastCounted) <= 0.8,
+              let ball, let line = tracking.body.y(ceiling.fraction), ball.y < line else { return }
+        counter.log.event("too high ballY=\(String(format: "%.2f", ball.y)) line=\(String(format: "%.2f", line))")
+        end(current, miss: .tooHigh)
+        coach.say(ceiling.line)
+    }
+
+    private func settleCatch(_ outcome: LearnCatchWatch.Outcome) {
+        tracking.watch = nil
+        waitingForCatch = false
+        counter.log.event("catch=\(outcome)")
+        guard !misses.isEmpty else { return }
+        switch outcome {
+        case .caught:
+            coach.say("Caught it!")
+        case .dropped:
+            misses[misses.count - 1] = .dropped
+            coach.say("It dropped. Catch it next time.")
+        case .keptGoing:
+            misses[misses.count - 1] = .notCaught
+            coach.say("After the touch, catch it.")
+        }
     }
 
     private func checkTry() {
@@ -695,9 +839,10 @@ struct LearnTryView: View {
             }
             return
         }
+        if let watch = tracking.watch, let outcome = watch.timedOut(at: now) { settleCatch(outcome) }
         if let endedAt {
             let quiet = counter.lastTouch.map { now.timeIntervalSince($0) >= Self.settleGap } ?? true
-            guard now.timeIntervalSince(endedAt) >= Self.resetTime, quiet else { return }
+            guard !waitingForCatch, now.timeIntervalSince(endedAt) >= Self.resetTime, quiet else { return }
             if tries.count >= 3 { finishTries() } else { arm() }
         } else if current > 0, let last = counter.lastTouch, now.timeIntervalSince(last) >= Self.missGap {
             let count = current
@@ -706,9 +851,11 @@ struct LearnTryView: View {
         }
     }
 
-    private func end(_ count: Int) {
+    private func end(_ count: Int, miss: LearnTryMiss? = nil) {
         tries.append(count)
+        misses.append(miss)
         endedAt = Date()
+        nudge = nil
     }
 
     private func close() {
@@ -728,6 +875,12 @@ struct LearnTryView: View {
         counter.stop()
         onFinish(result)
     }
+}
+
+/// The body lines and the catch watch for a try, changed with every detector frame.
+private final class TryTracking {
+    var body = LearnBodyFrame()
+    var watch: LearnCatchWatch?
 }
 
 /// "Not sure?" Juggle for 30 seconds; the longest run the counter sees picks the level.
