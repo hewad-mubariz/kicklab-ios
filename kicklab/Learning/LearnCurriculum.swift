@@ -89,7 +89,7 @@ enum CoachMove: String, CaseIterable {
     /// Shown instead until this move has its own clip.
     var fallback: CoachMove? { self == .lacesSlow ? .touchCatch : nil }
     var opensOnSide: Bool { self == .lacesSlow }
-    var opensAtHalfSpeed: Bool { self == .lacesSlow || self == .aroundTheWorld }
+    var opensAtHalfSpeed: Bool { self == .aroundTheWorld }
     /// File stem of the clip pair: `TouchCatchFront.mp4` and `TouchCatchSide.mp4`.
     var stem: String { rawValue.prefix(1).uppercased() + rawValue.dropFirst() }
 }
@@ -179,7 +179,7 @@ struct LearnLesson: Identifiable, Equatable {
               practiceCues: ["Let's try one. Drop, a gentle touch, and catch.", "Keep it close. Aim to lift the ball back toward your hands.", "One more, when you're ready. A touch, a catch, and reset."],
               easierID: "touch-catch", check: .camera(touches: 1)),
         .init(id: "find-laces", level: .starter, title: "Find your laces.",
-              summary: "A slow, close look at where the ball meets your foot.", move: .lacesSlow,
+              summary: "See where the ball meets the flat top of your foot.", move: .lacesSlow,
               target: "Try 3 touches on the flat top of your foot", cue: "Toes up. Laces flat to the sky.",
               steps: ["Lift your toes a little so the top of your foot is flat.", "Let the ball land on your laces, not your toes.", "Catch it and check: did it go straight up?"],
               practiceCues: ["Toes up, laces flat. Drop, touch, catch.", "If it spins back at you, flatten your foot.", "One more. Straight up, then catch."],

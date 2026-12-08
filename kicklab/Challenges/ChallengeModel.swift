@@ -275,6 +275,41 @@ extension JuggleChallenge.FriendFormat {
     var lowestWins: Bool { self == .firstToTwenty }
 }
 
+/// The next repeatable goal on a solo path. Streak milestones follow the
+/// recorded best. Replay-judged paths advance only when the player confirms.
+struct RepeatableChallenge {
+    let objective: String
+    let cameraTarget: Int?
+
+    static func next(in group: JuggleChallenge.Group, completed: Int, best: Int) -> Self? {
+        let round = completed + 1
+        switch group {
+        case .streaks:
+            let target = (max(100, best) / 10 + 1) * 10
+            return Self(objective: "Reach \(target) consecutive touches.", cameraTarget: target)
+        case .oneFoot:
+            let side = ["left", "right", "weaker"][completed % 3]
+            let target = 55 + 5 * (completed / 3)
+            return Self(objective: "Keep the ball up for \(target) touches using only your \(side) foot.", cameraTarget: target)
+        case .footwork:
+            let pattern = ["LR", "RRLL", "LLLR"][completed % 3]
+            let repeats = 32 / pattern.count + 1 + completed / 3
+            return Self(objective: "Repeat \(pattern) × \(repeats) without a drop. L is left and R is right.", cameraTarget: pattern.count * repeats)
+        case .tricks:
+            return Self(objective: "Land \(10 + round) around the worlds in one streak with at most one normal touch between tricks.", cameraTarget: nil)
+        case .timed, .speed:
+            let seconds = group == .speed ? 15 : 30
+            let target = (group == .speed ? 10 : 20) + round
+            return Self(objective: "Use the replay clock to check that you reached \(target) consecutive touches within \(seconds) seconds of your first touch.", cameraTarget: target)
+        case .rounds:
+            let target = 20 + round
+            return Self(objective: "Record three separate streaks of at least \(target) touches each.", cameraTarget: target)
+        case .friends:
+            return nil
+        }
+    }
+}
+
 /// What the player has finished. Streak goals come from the recorded best; practice
 /// goals are marked done by the player after checking the replay.
 @MainActor
@@ -286,9 +321,12 @@ final class ChallengeProgress: ObservableObject {
     @Published private(set) var marked: Set<String>
     /// Review fixtures keep progress in memory so a test run never changes real progress.
     private let persists = !ProcessInfo.processInfo.arguments.contains("--history-review")
+    private static let repeatKey = "kicklab.challenges.repeatCompletions"
+    @Published private(set) var repeatCompletions: [String: Int]
     private var spots: [String: String]
 
     private init() {
+        repeatCompletions = persists ? (UserDefaults.standard.dictionary(forKey: Self.repeatKey) as? [String: Int]) ?? [:] : [:]
         marked = persists ? Set(UserDefaults.standard.stringArray(forKey: Self.markedKey) ?? []) : []
         spots = persists ? (UserDefaults.standard.dictionary(forKey: Self.ballKey) as? [String: String]) ?? [:] : [:]
     }
@@ -313,6 +351,12 @@ final class ChallengeProgress: ObservableObject {
     func mark(_ challenge: JuggleChallenge, done: Bool) {
         if done { marked.insert(challenge.id) } else { marked.remove(challenge.id) }
         if persists { UserDefaults.standard.set(Array(marked).sorted(), forKey: Self.markedKey) }
+    }
+
+    func finishRepeat(in group: JuggleChallenge.Group, expectedCount: Int) {
+        guard repeatCompletions[group.rawValue, default: 0] == expectedCount else { return }
+        repeatCompletions[group.rawValue] = expectedCount + 1
+        if persists { UserDefaults.standard.set(repeatCompletions, forKey: Self.repeatKey) }
     }
 
     /// Where the ball sat on each path the last time it was shown, so a new finish can hop it on.

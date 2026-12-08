@@ -60,6 +60,7 @@ struct JugglingChallengesView: View {
                 ChallengeGroupSwitcher(selection: groupBinding, appeared: headerIn)
                     .padding(.top, 20)
                 aboutRow.padding(.top, 12)
+                repeatableGoal
                 map
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { mapWidth = $0 }
@@ -125,6 +126,35 @@ struct JugglingChallengesView: View {
                 .contentTransition(.numericText())
         }
         .animation(.snappy, value: groupRaw)
+    }
+
+    @ViewBuilder private var repeatableGoal: some View {
+        // Beat Your Best is itself repeatable. Timer previews cannot be completed.
+        let milestones = challenges.filter { $0.rule != .beatYourBest && $0.judging != .timerComing }
+        let count = progress.repeatCompletions[group.rawValue, default: 0]
+        if milestones.allSatisfy(isDone),
+           let goal = RepeatableChallenge.next(in: group, completed: count, best: personalBest) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Next challenge").font(.headline)
+                Text(goal.objective).fixedSize(horizontal: false, vertical: true)
+                Button("Start session") {
+                    selected = nil
+                    leftForSession = true
+                    onStart(goal.cameraTarget)
+                }
+                .buttonStyle(.borderedProminent)
+                if group != .streaks {
+                    Button("I checked my replay · Mark done") {
+                        progress.finishRepeat(in: group, expectedCount: count)
+                    }
+                    .buttonStyle(.bordered)
+                }
+            }
+            .padding()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(TrainingHomeStyle.panel(scheme), in: RoundedRectangle(cornerRadius: 16))
+            .padding(.top, 12)
+        }
     }
 
     // MARK: Path
